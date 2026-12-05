@@ -4,7 +4,9 @@
  *  - url sources (ancient-buddhist-texts.net): pinned by sha256; --dicts-latest accepts a changed file and moves the pin
  *  - github sources: pinned by commit; --dicts-latest moves the pin to the branch head when the file changed there
  *    (sc-data has commits most days, rarely to the dictionary: a new commit with the same file is no change)
- * .tar.zst files are unpacked next to the download. Writes `dicts_changed` to $GITHUB_OUTPUT.
+ *  - github release assets (repo + release tag + asset): pinned by tag and sha256; --dicts-latest moves the pin to the
+ *    latest release when its asset of that name changed
+ * .tar.zst files are unpacked next to the download, .zst files are decompressed next to it. Writes `dicts_changed` to $GITHUB_OUTPUT.
  */
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
@@ -14,6 +16,8 @@ import path from 'node:path'
 export interface DictSource {
   url?: string
   repo?: string; commit?: string; path?: string
+  /** a github release asset of repo */
+  release?: string; asset?: string
   sha256?: string
   desc: string
 }
@@ -21,8 +25,11 @@ export type DictLock = Record<string, DictSource>
 
 const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim() : '')
 const sha256 = (f: string) => createHash('sha256').update(fs.readFileSync(f)).digest('hex')
-export const sourceUrl = (s: DictSource) => s.url ?? `https://raw.githubusercontent.com/${s.repo}/${s.commit}/${s.path}`
-export const sourceFile = (cacheDir: string, name: string, s: DictSource) => path.join(cacheDir, name, path.basename(s.url ?? s.path!))
+export const sourceUrl = (s: DictSource) => s.url
+  ?? (s.release ? `https://github.com/${s.repo}/releases/download/${s.release}/${s.asset}` : `https://raw.githubusercontent.com/${s.repo}/${s.commit}/${s.path}`)
+export const sourceFile = (cacheDir: string, name: string, s: DictSource) => path.join(cacheDir, name, path.basename(s.url ?? s.asset ?? s.path!))
+/** the file an importer reads: a .zst download decompressed (a .tar.zst is unpacked into its own files) */
+export const unpackedFile = (cacheDir: string, name: string, s: DictSource) => sourceFile(cacheDir, name, s).replace(/(?<!\.tar)\.zst$/, '')
 
 export function readDictLock(file: string): DictLock {
   return JSON.parse(read(file) || '{}') as DictLock
@@ -30,6 +37,16 @@ export function readDictLock(file: string): DictLock {
 
 function headCommit(repo: string): string {
   return execFileSync('git', ['ls-remote', `https://github.com/${repo}.git`, 'HEAD'], { encoding: 'utf8' }).split('\t')[0]
+}
+
+function latestRelease(repo: string): string {
+  const json = execFileSync('curl', ['-sSfL', '-A', 'tipitaka.app', `https://api.github.com/repos/${repo}/releases/latest`], { encoding: 'utf8' })
+  return (JSON.parse(json) as { tag_name: string }).tag_name
+}
+
+function unpack(file: string) {
+  if (file.endsWith('.tar.zst')) execFileSync('tar', ['--zstd', '-xf', path.basename(file)], { cwd: path.dirname(file), stdio: 'inherit' })
+  else if (file.endsWith('.zst')) execFileSync('zstd', ['-dqf', file, '-o', file.slice(0, -4)], { stdio: 'inherit' })
 }
 
 function download(url: string, file: string) {
@@ -44,10 +61,11 @@ export function syncDicts(lockFile: string, cacheDir: string, latest: boolean, o
   const lock = readDictLock(lockFile)
   let changed = false
   for (const [name, s] of Object.entries(lock)) {
-    let prev: string | undefined // the pinned commit while the head is tried
+    let prev: string | undefined // the pinned commit (release) while the head (latest release) is tried
+    const pin = s.release ? 'release' : 'commit'
     if (latest && s.repo) {
-      const head = headCommit(s.repo)
-      if (head !== s.commit) { prev = s.commit; s.commit = head }
+      const head = s.release ? latestRelease(s.repo) : headCommit(s.repo)
+      if (head !== s[pin]) { prev = s[pin]; s[pin] = head }
     }
     const file = sourceFile(cacheDir, name, s)
     const have = fs.existsSync(file) ? sha256(file) : ''
@@ -56,16 +74,19 @@ export function syncDicts(lockFile: string, cacheDir: string, latest: boolean, o
       const got = sha256(file)
       if (s.sha256 && got !== s.sha256) {
         if (!latest) throw new Error(`${name}: sha256 ${got} != pinned ${s.sha256} (run npm run upstream -- --dicts-latest to accept)`)
-        console.log(`${name}: new content ${got}${prev ? ` (${prev} -> ${s.commit})` : ''}`)
+        console.log(`${name}: new content ${got}${prev ? ` (${prev} -> ${s[pin]})` : ''}`)
         changed = true
       } else if (prev && s.sha256) {
-        console.log(`${name}: same content at ${s.commit}, keeping ${prev}`)
-        s.commit = prev
+        console.log(`${name}: same content at ${s[pin]}, keeping ${prev}`)
+        s[pin] = prev
       }
       if (!s.sha256) changed = true
       s.sha256 = got
-      if (file.endsWith('.tar.zst')) execFileSync('tar', ['--zstd', '-xf', path.basename(file)], { cwd: path.dirname(file), stdio: 'inherit' })
-    } else console.log(`${name} present`)
+      unpack(file)
+    } else {
+      if (file.endsWith('.zst') && !file.endsWith('.tar.zst') && !fs.existsSync(unpackedFile(cacheDir, name, s))) unpack(file)
+      console.log(`${name} present`)
+    }
   }
   fs.writeFileSync(lockFile, JSON.stringify(lock, null, 2) + '\n')
   output('dicts_changed', String(changed))

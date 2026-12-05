@@ -23,7 +23,7 @@ import { importCpd } from './dicts/cpd'
 import { importNyanatiloka } from './dicts/nyanatiloka'
 import { importNcped } from './dicts/ncped'
 import { importPcedKo, importPcedVi } from './dicts/pced'
-import { importAndroid, myanmarImporter, readGrammarBreakups } from './dicts/myanmar'
+import { importAbhidhana, importAndroid, myanmarImporter, readGrammarBreakups } from './dicts/myanmar'
 import type { DictRow, ImportCtx, Importer } from './dicts/types'
 import { readTextIndex } from './dicts/text-index'
 
@@ -51,7 +51,9 @@ export const DICTS: DictInfo[] = [
   { code: 'en-critical', lang: 'en', name: 'Critical PD', short: 'CR', desc: 'A Critical Pāli Dictionary (a - kāreti)',
     origin: 'cpd.uni-koeln.de, as collected by the Digital Pāḷi Dictionary project', importer: importCpd },
   { code: 'my-u-hoke-sein', lang: 'my', name: 'U Hoke Sein', short: 'HS', desc: 'Pāḷi-Myanmar Dictionary by U Hoke Sein', origin: 'PCED (Alobha)', importer: myanmarImporter('my-u-hoke-sein') },
-  { code: 'my-23-vol', lang: 'my', name: 'Abhidhāna', short: 'AB', desc: 'Tipiṭaka Pāḷi-Myanmar Dictionary (Tipiṭaka Pāḷi-Myanmar Abhidhān, 23 volumes)', origin: 'PCED (Alobha)', importer: myanmarImporter('my-23-vol') },
+  { code: 'my-23-vol', lang: 'my', name: 'Abhidhāna', short: 'AB', desc: 'Tipiṭaka Pāḷi-Myanmar Dictionary (Tipiṭaka Pāḷi-Myanmar Abhidhān, 25 volumes)',
+    origin: 'github.com/winmetta/pali-myanmar-dictionaries: the typed text, and OCR of the books by github.com/bthar-mx/tipitaka-abhidhana (CC BY-SA 4.0), not proofread, marked OCR',
+    importer: importAbhidhana },
   { code: 'my-android', lang: 'my', name: 'Android App', short: 'AA', desc: 'Pāḷi-Myanmar dictionary of the Pali Myanmar Dictionary Android app (several sources, each named)',
     origin: 'Pali Myanmar Dictionary Android app; ဍ္ဎ restored where a conversion lost it', importer: ctx => importAndroid(ctx, knownPali(ctx.dpd)) },
   { code: 'si-buddhadatta', lang: 'si', name: 'පොල්වත්තේ බුද්ධදත්ත', short: 'BU', desc: 'පොල්වත්තේ බුද්ධදත්ත හිමි, පාලි-සිංහල අකාරාදිය',

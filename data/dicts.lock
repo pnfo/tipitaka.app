@@ -60,5 +60,12 @@
     "path": "pali-mdx/pali-myanmar-uni.mdx",
     "desc": "PCED Pali-Myanmar (Alobha): Pali Word Grammar, Tipiṭaka Pāḷi-Myanmar Dictionary, U Hoke Sein, Pali roots (Unicode)",
     "sha256": "781a83272c59085ba39bd86cb28e479166e14fdace4931ad4af9578f0d696e0f"
+  },
+  "abhidhana": {
+    "repo": "winmetta/pali-myanmar-dictionaries",
+    "release": "v0.2.0",
+    "asset": "tipitaka-abhidhana.db.zst",
+    "desc": "Tipiṭaka Pāḷi-Myanmar Abhidhān, all 25 volumes (winmetta): the typed text (vols 1-19, 22, 23, parts of 4/3 and 14/2), the rest OCR from bthar-mx/tipitaka-abhidhana, unproofread (CC BY-SA 4.0); entry quality in entries.quality",
+    "sha256": "e9c92ce932d78cc6130e7eaaff6d325b99102e2f9861ea3fbc1768f598432d3c"
   }
 }

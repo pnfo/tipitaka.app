@@ -17,6 +17,7 @@ the `data/dicts/sinhala` submodule. The daily sync workflow moves the pins (`--d
 | en-ncped | *New Concise Pali-English Dictionary* (SuttaCentral `sc-data`); replaces en-buddhadatta (settings are migrated) | `ncped.ts` | not stated |
 | si-buddhadatta, si-sumangala | github.com/pnfo/pali-sinhala-dictionary (submodule) | `sinhala.ts` | — |
 | th-bhumibol | v2 (from a pdf), repaired with en-pts | `thai-pts.ts` | — |
+| my-23-vol | *Tipiṭaka Pāḷi-Myanmar Abhidhān*, all 25 volumes: winmetta/pali-myanmar-dictionaries release asset `tipitaka-abhidhana.db.zst` (`abhidhana` in the lock) | `myanmar.ts` | typed text: none stated (winmetta's own "public domain" decision); OCR entries CC BY-SA 4.0 (bthar-mx) |
 | vi-pced, ko-pced | PCED by Alobha (`.mdx`, read by `mdx.ts`): Bửu Chơn / Tịnh Sự / Giác Nguyên Pali-Vietnamese, Korean PTS translation | `pced.ts` | not stated: **opt-in** |
 | others | v2 files | `v2.ts` | — |
 
@@ -28,15 +29,33 @@ The PDF at `ancient-buddhist-texts.net/Reference/PTS/Pali-English-Dictionary.pdf
 of the same DSAL text as the v2 copy, so it is not used.
 
 ## Pali-Myanmar and the breakups (`build/dicts/myanmar.ts`)
-* **AB (my-23-vol) and HS (my-u-hoke-sein):** already the best copies there are, the Unicode text of PCED's
-  `pali-myanmar-uni.mdx` (2023; a source survey found nothing better).
+* **AB (my-23-vol), since 2026-12:** the Abhidhān has 25 volumes in 29 books (about 221,000 headwords, finished
+  2023); the PCED text the v2 copy came from has only vols 1-19 (157k entries). It now comes from
+  [winmetta/pali-myanmar-dictionaries](https://github.com/winmetta/pali-myanmar-dictionaries), pinned by release tag
+  and sha256 in `data/dicts.lock` (`abhidhana`; a lock source can be `repo` + `release` + `asset`, and `.zst` files
+  are decompressed next to the download). `--dicts-latest` moves the pin to the latest release, so the sync workflow
+  picks up its corrections. Each entry has a `quality`:
+  * `proofed` (180k, "typed" rather than proofread: the same typing as PCED for vols 1-19, plus vols 22, 23 and parts
+    of 4/3 and 14/2) and `incomplete` (176 typed entries with a broken character);
+  * `ocr` (39k: vols 14/3, 20, 21, 24, 25 and the rest of 4/3 and 14/2), tesseract OCR of the printed books by
+    [bthar-mx/tipitaka-abhidhana](https://github.com/bthar-mx/tipitaka-abhidhana), **not proofread**. These start
+    with `<span class="ocr-mark">OCR</span>`, which explains itself on tap (DictView). Their printed line breaks are
+    joined (a hyphen at a line end is kept: it is also the dictionary's own separator).
+
+  An entry is `headword (pos) [etymology] definition (တိပိ၊<volume>၊<page>)`, the volume as the Abhidhān cites it
+  (၄က, ၁၄ခ). Vols 22-23 repeat the definition at the end of their etymology field, which is taken off. A headword with
+  several spellings (ဧလ၊ဧဠ, သမစ္ဆ=သမစ္ဆက, ကာမဂုဏူပ(သဉှိတ)) gets the others as variant headwords. Headwords that are
+  no Pāḷi (numbered lists of disciples, "text damaged" notes, a few with characters of an old font's private use area)
+  are left out and listed in `.cache/dicts/reports/my-23-vol-skipped.tsv` (97). U+E104 of that font is ဍ္ဎ.
+* **HS (my-u-hoke-sein):** the Unicode text of PCED's `pali-myanmar-uni.mdx` (via v2); winmetta's copy of it has about
+  100 more headwords and was not taken.
 * **AA (my-android):** joins segments of several sources (`text♦tag+text♦tag`: မြ the Abhidhān in an older wording,
   စိန် Hoke Sein, ချုပ်, ဝိ Visuddhārum). The app shows each segment on a line of its own with its source named. A
   lossy Zawgyi conversion of the app's data turned the stack ဍ္ဎ into ှ (ဝှတီတိ for ဝဍ္ဎတီတိ). A word with ှ gets
   ဍ္ဎ back when that makes it a DPD word form, which restores 191 words. Burmese words (with asat) are left alone.
 * **Zawgyi leftovers:** in all three, `fixZawgyi` converts the leftovers of the Zawgyi font's kinzi (ၤ written after
   its consonant; ႋ ႌ ႍ kinzi with -i -ī -ṃ) to Unicode, with the signs in storage order: အကုၤရ → အင်္ကုရ,
-  သချုႋင်း → သင်္ချိုင်း. That fixes 94 entries of HS, 1 of AB and about 200 of AA.
+  သချုႋင်း → သင်္ချိုင်း. That fixes 94 entries of HS and about 200 of AA (winmetta's AB has none left).
 * **PCED's Hoke Sein is not used:** checked 2026-10-17, it adds nothing. Its "60,701 records" are about 51,000 entries
   stored twice (under a plain key and a diacritic key). Its 6,568 extra headwords are empty, and 215 of the other
   230 are our entries under broken spellings. That leaves 15 phrases.

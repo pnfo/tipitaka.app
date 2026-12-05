@@ -146,9 +146,10 @@ input[type=range], input[type=checkbox] { accent-color: var(--c-primary); }
 .meaning-html .ed-orig::before { content: '('; } .meaning-html .ed-orig::after { content: ')'; }
 .meaning-html .ed-add, .meaning-html .ed-mod { cursor: help; }
 .meaning-html .sc { font-variant-caps: small-caps; }
+/* .ocr-mark: entries read by OCR from the printed books, not proofread (Pāḷi-Myanmar Abhidhān) */
 /* passages translated by AI (Pali-Thai PTS): a faint underline, and a small mark that explains them on tap */
 .meaning-html .ai-add { text-decoration: underline dotted var(--c-line); text-underline-offset: 3px; }
-.meaning-html .ai-mark { display: inline-block; margin-right: 0.2em; padding: 0 0.25em; border: 1px solid var(--c-line); border-radius: 4px;
+.meaning-html .ai-mark, .meaning-html .ocr-mark { display: inline-block; margin-right: 0.2em; padding: 0 0.25em; border: 1px solid var(--c-line); border-radius: 4px;
   font-family: var(--font-ui); font-size: 0.6em; line-height: 1.4; color: var(--c-muted); vertical-align: 0.3em; cursor: help; text-decoration: none; }
 .meaning-html .lnum { font-size: 0.8em; color: var(--c-muted); }
 .meaning-html .gram { color: var(--c-accent); font-size: 0.9em; }

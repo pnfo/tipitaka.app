@@ -159,6 +159,12 @@ function onMeaningClick(ev: MouseEvent) {
     tip.value = { el: ai, title: t('Translated by AI'), text: t('Added or corrected by AI (Claude) from the PTS dictionary (2025 edition).') }
     return
   }
+  // an entry read by OCR from the printed books (the Pāḷi-Myanmar Abhidhān)
+  const ocr = el.closest<HTMLElement>('.ocr-mark')
+  if (ocr) {
+    tip.value = { el: ocr, title: t('Read by OCR'), text: t('Read from the printed book by OCR and not proofread yet: some letters may be misread.') }
+    return
+  }
   const ed = el.closest<HTMLElement>('.ed-add, .ed-mod, .ed-orig')
   if (ed) {
     const orig = ed.dataset.orig
