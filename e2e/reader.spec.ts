@@ -18,6 +18,23 @@ test.describe('reader', () => {
     await expect(page.getByTestId('tree').locator('[aria-current="page"]')).toContainText('Brahmajālasuttaṃ')
   })
 
+  test('shows grey lines while the text of a tab is on its way', async ({ page }) => {
+    await page.goto('/latn/dn-1-1')
+    const reader = page.getByTestId('reader')
+    await expect(reader.locator('.para.heading').first()).toHaveText('1. Brahmajālasuttaṃ')
+    await expect(page.getByTestId('text-loading')).toHaveCount(0)
+    // a slow connection: the next text takes a while
+    let release = () => {}
+    const held = new Promise<void>(r => { release = r })
+    await page.route('**/api/text?*', async route => { await held; await route.continue() })
+    await page.evaluate(() => { history.pushState({}, '', '/latn/dn-1-2'); dispatchEvent(new PopStateEvent('popstate')) })
+    await expect(page.getByTestId('text-loading')).toBeVisible()
+    await expect(reader.locator('.para')).toHaveCount(0)
+    release()
+    await expect(reader.locator('.para.heading').first()).toHaveText('2. Sāmaññaphalasuttaṃ')
+    await expect(page.getByTestId('text-loading')).toHaveCount(0)
+  })
+
   test('loads more text when scrolling and the previous text on request', async ({ page }) => {
     await page.goto('/latn/dn-1-1')
     const paras = page.getByTestId('reader').locator('.para')

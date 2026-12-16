@@ -9,6 +9,10 @@
       <div v-if="from > 0" class="flex justify-center pt-2 font-ui">
         <button class="btn py-1 text-xs text-muted" :disabled="loadingPrev" data-testid="load-prev" @click="loadPrev"><IconUp class="h-4 w-4" />{{ t('Show previous text') }}</button>
       </div>
+      <!-- the first text is on its way (the same grey lines as ReaderPane shows while the node loads) -->
+      <div v-if="loading" class="space-y-3 py-8" aria-busy="true" data-testid="text-loading">
+        <div v-for="i in 8" :key="i" class="h-4 animate-pulse rounded bg-surface2" :style="{ width: `${60 + (i * 37) % 40}%` }" />
+      </div>
       <!-- every paragraph / verse / heading has an options button (tipitaka.lk): shown on hover, on touch screens after a tap -->
       <div v-for="(p, n) in paras" :key="p.i" class="para-wrap" :class="{ 'menu-open': menuFor === p.i, tapped: tapped === p.i, 'first-para': n === 0 }">
         <div :id="`${idPrefix}p${p.i}`" :data-i="p.i" :data-k="p.k" :class="[paraClass(p), { target: p.i === target }]" v-html="render(p)" />
@@ -73,6 +77,7 @@ const paras = ref<Para[]>([])
 const book = ref<Book | null>(null)
 const from = ref(0), to = ref(0)
 const loadingPrev = ref(false), loadingNext = ref(false)
+const loading = ref(true) // the first chunk of a text
 const note = ref<{ el: HTMLElement; html: string } | null>(null)
 const CHUNK = 150
 
@@ -99,10 +104,16 @@ async function init() {
   const my = ++gen
   paras.value = []
   htmlCache = new Map()
+  loading.value = true
   const first = props.target ?? props.start
-  let c = await api.text(props.nodeKey)
-  if (first !== undefined && (first < c.from || first >= c.to)) {
-    c = await api.text(props.nodeKey, Math.max(0, first - 20), CHUNK)
+  let c
+  try {
+    c = await api.text(props.nodeKey)
+    if (first !== undefined && (first < c.from || first >= c.to)) {
+      c = await api.text(props.nodeKey, Math.max(0, first - 20), CHUNK)
+    }
+  } finally {
+    if (my === gen) loading.value = false // (an older load leaves it to the newer one)
   }
   if (my !== gen) return
   book.value = c.book
