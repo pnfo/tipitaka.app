@@ -1,7 +1,7 @@
 /**
  * First visit on the website (no saved settings): the visitor's country sets the Pāḷi script and the interface
- * language, from our server (/api/country: server/geo.go, a local copy of DB-IP's country database; until 2026-10
- * ipinfo.io, whose free 50000 lookups a month crawlers used up). Countries not listed keep the guess from the browser
+ * language, from our server (/api/country: the country Cloudflare names, server/stats.go; before 2026-12 a local
+ * copy of DB-IP's country database, until 2026-10 ipinfo.io, whose free 50000 lookups a month crawlers used up). Countries not listed keep the guess from the browser
  * languages (settings.ts guessFromBrowser), else Roman / English. Not in the apps (they follow the device language,
  * offline), not under test automation (navigator.webdriver; e2e sets window.__tipitakaGeoTest to test it), not for
  * crawlers that run the app and not in browsers that do not keep localStorage (isPersonsBrowser).

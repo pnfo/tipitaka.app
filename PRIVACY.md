@@ -16,14 +16,17 @@ published by the Path Nirvana Foundation. Effective 22 October 2026.
 - The website works like the apps, but the texts are served by our server. The server keeps standard access logs
   (IP address, page address, time, browser) for security and troubleshooting. They are not shared or sold and
   are deleted regularly.
-- On the first visit the website chooses the script and language of your country. Our server finds the country of
-  your IP address in a copy of the DB-IP country database ([IP Geolocation by DB-IP](https://db-ip.com)); no other
-  service is asked.
+- The website reaches you through Cloudflare, which keeps automated traffic away from our server. Cloudflare sees
+  your IP address, as the server of any website does, and handles it under
+  [its privacy policy](https://www.cloudflare.com/privacypolicy/).
+- On the first visit the website chooses the script and language of your country. Cloudflare tells our server the
+  country of your IP address; no other service is asked.
 - The website counts its use anonymously, to see which parts are used and how to improve them: daily totals of
   visitors (new or returning), their countries, the pages opened, the features used, the scripts and languages
   chosen, and the words searched for or looked up. Only these totals are kept, never your IP address, an id or
   anything that tells one visitor from another.
-- The website sets no cookies; settings and bookmarks are stored in your browser.
+- The website sets no cookies of its own; settings and bookmarks are stored in your browser. Cloudflare may set a
+  cookie that its protection against automated traffic needs.
 
 ## Children
 Tipiṭaka.app is suitable for all ages and collects no personal data from anyone, including children.

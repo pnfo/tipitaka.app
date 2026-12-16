@@ -38,8 +38,8 @@ scripts, each a goja conversion on the 1 CPU droplet; the renders piled up, ngin
 **Statistics** (`server/stats.go`, `server/stats_page.go`, `web/src/composables/stats.ts`): anonymous daily counts in
 `~/www/tipitaka.app/metrics.db` (no addresses or ids), shown at https://tipitaka.app/stats by week or month. The
 password is in `~/www/tipitaka.app/stats.env` (`STATS_PASSWORD=...`, read by the unit; no file: no /stats). Countries
-(and the first visit's script, `/api/country`) come from DB-IP's country lite csv in `~/www/tipitaka.app/geo/`, which
-deploy.sh fetches when a new month's file is out (CC BY 4.0: credited in PRIVACY.md and on /stats). The server
+(and the first visit's script, `/api/country`) are the ones Cloudflare names (the `CF-IPCountry` header: the site is proxied by
+Cloudflare, with Bot Fight Mode on; without the proxy there is no country). The server
 counts the requests of crawlers; the web app sends beacons, only after the first tap, click or key (crawlers that
 run the app with a normal browser user agent never interact: on the first day ~50 "new visitors" every few minutes
 from Singapore): the visit (new / returning, first of the day / week / month, script, language), then when the page

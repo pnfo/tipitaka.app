@@ -7,7 +7,7 @@ package main
 //     script and language; when the page is hidden the pages opened, the searches made (the last query of each), the
 //     app's requests to the server (the features used) and the words tapped in texts;
 //   - the server counts the requests of crawlers;
-//   - the country comes from the address (geo.go); the address itself is not kept.
+//   - the country is the one Cloudflare names (CF-IPCountry: tipitaka.app is proxied by Cloudflare); no address is kept.
 // Counts are rows (day, metric, value, country, n) of a sqlite db (-metrics), saved every minute and on exit.
 // /stats shows them by week or month (stats_page.go). The apps send nothing.
 
@@ -17,12 +17,13 @@ import (
 	"flag"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -34,7 +35,7 @@ import (
 
 var (
 	metricsPath = flag.String("metrics", "", "sqlite db for the usage statistics (empty: none)")
-	geoPath     = flag.String("geoip", "", "DB-IP country csv(.gz) for /api/country and the statistics")
+	_           = flag.String("geoip", "", "not used any more (the country comes from Cloudflare); still in the systemd unit")
 )
 
 const maxKeys = 50000 // distinct counts kept between two saves (a flood of made up search terms is dropped)
@@ -42,7 +43,6 @@ const maxKeys = 50000 // distinct counts kept between two saves (a flood of made
 type countKey struct{ day, metric, value, country string }
 
 type stats struct {
-	geo      atomic.Pointer[geoDB]
 	db       *sql.DB // nil: no counting
 	password string  // of /stats (STATS_PASSWORD; empty: no /stats)
 	mu       sync.Mutex
@@ -51,21 +51,9 @@ type stats struct {
 
 func newStats() *stats { return &stats{counts: map[countKey]int64{}} }
 
-// start opens the metrics db and loads the country db (in the background: the server answers meanwhile).
-func (s *stats) start(metrics, geo, password string) error {
+// start opens the metrics db.
+func (s *stats) start(metrics, password string) error {
 	s.password = password
-	if geo != "" {
-		go func() {
-			t := time.Now()
-			g, err := loadGeo(geo)
-			if err != nil {
-				log.Printf("geoip: %v", err)
-				return
-			}
-			s.geo.Store(g)
-			log.Printf("geoip: %d + %d ranges in %v", len(g.v4), len(g.v6), time.Since(t).Round(time.Millisecond))
-		}()
-	}
 	if metrics == "" {
 		return nil
 	}
@@ -136,7 +124,22 @@ func (s *stats) save() {
 	}
 }
 
-func (s *stats) country(r *http.Request) string { return s.geo.Load().country(clientIP(r)) }
+// country is the visitor's country as Cloudflare tells nginx (CF-IPCountry; "" when it does not know, for Tor, and for a
+// request that did not come through nginx on this machine: anybody can write the header).
+func (s *stats) country(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if ip, err := netip.ParseAddr(host); err != nil || !ip.IsLoopback() {
+		return ""
+	}
+	c := strings.ToUpper(strings.TrimSpace(r.Header.Get("CF-IPCountry")))
+	if len(c) != 2 || c == "XX" || c[0] < 'A' || c[0] > 'Z' || c[1] < 'A' || c[1] > 'Z' {
+		return "" // XX: unknown, T1: Tor
+	}
+	return c
+}
 
 // count is the middleware counting the requests of crawlers (people's are in the beacons).
 func (s *stats) count(next http.Handler) http.Handler {

@@ -44,7 +44,7 @@ func serverMain() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := app.stats.start(*metricsPath, *geoPath, os.Getenv("STATS_PASSWORD")); err != nil {
+	if err := app.stats.start(*metricsPath, os.Getenv("STATS_PASSWORD")); err != nil {
 		log.Fatal(err)
 	}
 	url := "http://" + strings.Replace(*listen, "0.0.0.0", "localhost", 1)
