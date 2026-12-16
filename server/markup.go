@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"html"
 	"regexp"
 	"strings"
@@ -13,7 +14,13 @@ var pbRe = regexp.MustCompile(`^\|([MVPT])([0-9.]+)\|`)
 
 // markupToHTML renders markup; convert is applied to every text run.
 func markupToHTML(text string, convert func(string) string) string {
-	var b strings.Builder
+	var b bytes.Buffer
+	writeMarkupHTML(&b, text, convert)
+	return b.String()
+}
+
+// writeMarkupHTML is markupToHTML into a buffer (a page is written without a string per paragraph)
+func writeMarkupHTML(b *bytes.Buffer, text string, convert func(string) string) {
 	var buf strings.Builder
 	type frame struct{ kind byte } // 'b' bold, 'n' note
 	var stack []frame
@@ -81,7 +88,6 @@ func markupToHTML(text string, convert func(string) string) string {
 	for len(stack) > 0 {
 		closeTo(stack[len(stack)-1].kind)
 	}
-	return b.String()
 }
 
 // plainText drops markup, notes and page refs (meta descriptions).

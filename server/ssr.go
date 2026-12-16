@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"unicode/utf8"
+	"unsafe"
 
 	"tipitaka.app/server/convert"
 	"tipitaka.app/server/engine"
@@ -50,6 +51,28 @@ var (
 	appDivRe = regexp.MustCompile(`<div id="app"></div>`)
 	htmlRe   = regexp.MustCompile(`<html[^>]*>`)
 )
+
+// tmpl is index.html cut at the places a text page fills in, so a page is written piece by piece into one buffer
+// instead of being copied whole by each replacement. ok false: the template is not in the expected order (the
+// replacements are used instead).
+type tmpl struct {
+	ok                          bool
+	beforeHTML, toTitle, toDesc string // … <html…> … <title>…</title> … <meta name="description"…>
+	toHeadEnd, toApp, afterApp  string // … </head> … <div id="app"></div> …
+}
+
+func splitTemplate(h string) tmpl {
+	hm, tm, dm, am := htmlRe.FindStringIndex(h), titleRe.FindStringIndex(h), descRe.FindStringIndex(h), appDivRe.FindStringIndex(h)
+	he := strings.Index(h, "</head>")
+	if hm == nil || tm == nil || dm == nil || am == nil || he < 0 || !(hm[1] <= tm[0] && tm[1] <= dm[0] && dm[1] <= he && he < am[0]) {
+		return tmpl{}
+	}
+	return tmpl{ok: true, beforeHTML: h[:hm[0]], toTitle: h[hm[1]:tm[0]], toDesc: h[tm[1]:dm[0]], toHeadEnd: h[dm[1]:he],
+		toApp: h[he:am[0]], afterApp: h[am[1]:]}
+}
+
+// page buffers are reused: a page is built in one, then copied once at its final size
+var pageBufs = sync.Pool{New: func() any { return new(bytes.Buffer) }}
 
 type page struct {
 	status   int
@@ -313,13 +336,62 @@ func (a *App) textPage(ctx context.Context, script, key string) page {
 	ldJSON, _ := json.Marshal(ld)
 	fmt.Fprintf(&head, `<script type="application/ld+json">%s</script>`, ldJSON)
 
-	var art strings.Builder
-	fmt.Fprintf(&art, `<article id="ssr" lang="%s"><nav class="ssr-crumbs">`, scriptLang[script])
+	t := a.template()
+	if !t.ok {
+		return a.textPageSlow(script, fullTitle, head.String(), func(art *bytes.Buffer) { a.writeArticle(ctx, art, script, key, title, info, chunk, conv) }, data)
+	}
+	buf := pageBufs.Get().(*bytes.Buffer)
+	buf.Reset()
+	defer pageBufs.Put(buf)
+	buf.WriteString(t.beforeHTML)
+	fmt.Fprintf(buf, `<html lang="%s">`, scriptLang[script])
+	buf.WriteString(t.toTitle)
+	buf.WriteString("<title>")
+	buf.WriteString(html.EscapeString(fullTitle))
+	buf.WriteString("</title>")
+	buf.WriteString(t.toDesc)
+	buf.WriteString(t.toHeadEnd)
+	fmt.Fprintf(buf, `<meta name="tipitaka-content" content="%s">`, html.EscapeString(a.eng.Meta["content_hash"]))
+	buf.WriteString(head.String())
+	buf.WriteString(t.toApp)
+	a.writeArticle(ctx, buf, script, key, title, info, chunk, conv)
+	buf.WriteString(`<div id="app"></div><script type="application/json" id="ssr-data">`)
+	enc := json.NewEncoder(buf) // escapes < > & so the payload can not close the script tag
+	enc.Encode(data)
+	buf.Truncate(len(bytes.TrimRight(buf.Bytes(), " \n\t\r")))
+	buf.WriteString(`</script>`)
+	buf.WriteString(t.afterApp)
+	return page{status: 200, html: buf.String()}
+}
+
+// textPageSlow: the replacements on the whole page, for a template that splitTemplate does not understand
+func (a *App) textPageSlow(script, fullTitle, head string, article func(*bytes.Buffer), data map[string]any) page {
+	var art bytes.Buffer
+	article(&art)
+	var dataJSON bytes.Buffer
+	enc := json.NewEncoder(&dataJSON)
+	enc.Encode(data)
+	out := a.baseHTML(scriptLang[script])
+	out = titleRe.ReplaceAllLiteralString(out, "<title>"+html.EscapeString(fullTitle)+"</title>")
+	out = descRe.ReplaceAllLiteralString(out, "")
+	out = strings.Replace(out, "</head>", head+"</head>", 1)
+	out = appDivRe.ReplaceAllLiteralString(out, art.String()+`<div id="app"></div><script type="application/json" id="ssr-data">`+strings.TrimSpace(dataJSON.String())+`</script>`)
+	return page{status: 200, html: out}
+}
+
+func (a *App) template() tmpl {
+	a.tmplOnce.Do(func() { a.tmpl = splitTemplate(a.indexHTML) })
+	return a.tmpl
+}
+
+// writeArticle writes <article id="ssr">: the breadcrumbs, the text (or the children of a node without text) and the next link
+func (a *App) writeArticle(ctx context.Context, art *bytes.Buffer, script, key, title string, info *engine.NodeInfo, chunk *engine.TextChunk, conv func(string) string) {
+	fmt.Fprintf(art, `<article id="ssr" lang="%s"><nav class="ssr-crumbs">`, scriptLang[script])
 	for i, p := range info.Path {
 		if i > 0 {
 			art.WriteString(" › ")
 		}
-		fmt.Fprintf(&art, `<a href="/%s/%s">%s</a>`, script, p.Key, html.EscapeString(conv(p.Title)))
+		fmt.Fprintf(art, `<a href="/%s/%s">%s</a>`, script, p.Key, html.EscapeString(conv(p.Title)))
 	}
 	art.WriteString(`</nav>`)
 	if chunk != nil {
@@ -331,42 +403,34 @@ func (a *App) textPage(ctx context.Context, script, key string) page {
 			if p.Num != "" {
 				num = `<span class="num">` + html.EscapeString(conv(p.Num)) + `.</span> `
 			}
-			body := markupToHTML(p.Text, conv)
 			if tag := headingTag(p.Rend); tag != "" {
 				if p.Rend != "nikaya" && p.Idx == info.Start {
 					tag = "h1"
 				}
-				fmt.Fprintf(&art, `<%s id="p%d">%s%s</%s>`, tag, p.Idx, num, body, tag)
+				fmt.Fprintf(art, `<%s id="p%d">%s`, tag, p.Idx, num)
+				writeMarkupHTML(art, p.Text, conv)
+				fmt.Fprintf(art, `</%s>`, tag)
 			} else {
-				fmt.Fprintf(&art, `<p id="p%d" class="%s">%s%s</p>`, p.Idx, p.Rend, num, body)
+				fmt.Fprintf(art, `<p id="p%d" class="%s">%s`, p.Idx, p.Rend, num)
+				writeMarkupHTML(art, p.Text, conv)
+				art.WriteString(`</p>`)
 			}
 		}
 	} else {
-		fmt.Fprintf(&art, `<h1>%s</h1><ul>`, html.EscapeString(title))
+		fmt.Fprintf(art, `<h1>%s</h1><ul>`, html.EscapeString(title))
 		if kids, err := a.eng.Children(key); err == nil {
 			for _, k := range kids {
-				fmt.Fprintf(&art, `<li><a href="/%s/%s">%s</a></li>`, script, k.Key, html.EscapeString(conv(k.Title)))
+				fmt.Fprintf(art, `<li><a href="/%s/%s">%s</a></li>`, script, k.Key, html.EscapeString(conv(k.Title)))
 			}
 		}
 		art.WriteString(`</ul>`)
 	}
 	if info.Next != "" {
 		if n, err := a.eng.Info(info.Next); err == nil {
-			fmt.Fprintf(&art, `<nav class="ssr-next"><a href="/%s/%s" rel="next">%s →</a></nav>`, script, n.Key, html.EscapeString(conv(n.Title)))
+			fmt.Fprintf(art, `<nav class="ssr-next"><a href="/%s/%s" rel="next">%s →</a></nav>`, script, n.Key, html.EscapeString(conv(n.Title)))
 		}
 	}
 	art.WriteString(`</article>`)
-
-	var dataJSON bytes.Buffer
-	enc := json.NewEncoder(&dataJSON) // escapes < > & so the payload can not close the script tag
-	enc.Encode(data)
-
-	out := a.baseHTML(scriptLang[script])
-	out = titleRe.ReplaceAllLiteralString(out, "<title>"+html.EscapeString(fullTitle)+"</title>")
-	out = descRe.ReplaceAllLiteralString(out, "")
-	out = strings.Replace(out, "</head>", head.String()+"</head>", 1)
-	out = appDivRe.ReplaceAllLiteralString(out, art.String()+`<div id="app"></div><script type="application/json" id="ssr-data">`+strings.TrimSpace(dataJSON.String())+`</script>`)
-	return page{status: 200, html: out}
 }
 
 func truncate(s string, n int) string {
@@ -407,5 +471,5 @@ func (a *App) serveIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.WriteHeader(p.status)
-	w.Write([]byte(p.html))
+	w.Write(unsafe.Slice(unsafe.StringData(p.html), len(p.html))) // no copy: Write does not keep or change it
 }
