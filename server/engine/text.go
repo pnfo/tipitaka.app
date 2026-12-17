@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"database/sql"
 	"sort"
 )
 
@@ -109,6 +110,14 @@ func (e *Engine) NodeAt(ctx context.Context, book, idx int) (*Node, error) {
 	return &n, nil
 }
 
+// nodeKey is the key of a node id read from the database ("": no such node, or NULL from a LEFT JOIN).
+func (e *Engine) nodeKey(id sql.NullInt64) string {
+	if !id.Valid || id.Int64 < 0 || id.Int64 >= int64(len(e.nodes)) {
+		return ""
+	}
+	return e.nodes[id.Int64].Key
+}
+
 // Link is a paragraph level mūla/aṭṭhakathā/ṭīkā link.
 type Link struct {
 	Idx     int    `json:"i"` // paragraph in the requested range
@@ -136,36 +145,32 @@ func (e *Engine) Links(ctx context.Context, key string, from, to int) ([]Link, e
 		to = from + 2000
 	}
 	out := []Link{}
-	keys := map[[2]int]string{} // node keys of the other side's paragraphs (many links share them)
+	// the node of the other side's paragraph comes with the row (a query per row would need a second connection
+	// while this one is held: pool_test.go)
 	q := func(sqlText string, fwd bool) error {
-		rows, err := e.text.QueryContext(ctx, sqlText, n.Book, from, to)
+		rows, err := e.text.QueryContext(ctx, sqlText, paraIDShift, n.Book, from, to)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var l Link
-			if err := rows.Scan(&l.Idx, &l.Book, &l.To, &l.Kind, &l.Source); err != nil {
+			var node sql.NullInt64
+			if err := rows.Scan(&l.Idx, &l.Book, &l.To, &l.Kind, &l.Source, &node); err != nil {
 				return err
 			}
 			l.Forward = fwd
-			k := [2]int{l.Book, l.To}
-			key, ok := keys[k]
-			if !ok {
-				if t, err := e.NodeAt(ctx, l.Book, l.To); err == nil {
-					key = t.Key
-				}
-				keys[k] = key
-			}
-			l.Key = key
+			l.Key = e.nodeKey(node)
 			out = append(out, l)
 		}
 		return rows.Err()
 	}
-	if err := q("SELECT from_idx, to_book, to_idx, kind, source FROM para_link WHERE from_book = ? AND from_idx >= ? AND from_idx < ?", true); err != nil {
+	if err := q(`SELECT l.from_idx, l.to_book, l.to_idx, l.kind, l.source, p.node_id FROM para_link l
+		LEFT JOIN para p ON p.id = l.to_book * ? + l.to_idx WHERE l.from_book = ? AND l.from_idx >= ? AND l.from_idx < ?`, true); err != nil {
 		return nil, err
 	}
-	if err := q("SELECT to_idx, from_book, from_idx, kind, source FROM para_link WHERE to_book = ? AND to_idx >= ? AND to_idx < ?", false); err != nil {
+	if err := q(`SELECT l.to_idx, l.from_book, l.from_idx, l.kind, l.source, p.node_id FROM para_link l
+		LEFT JOIN para p ON p.id = l.from_book * ? + l.from_idx WHERE l.to_book = ? AND l.to_idx >= ? AND l.to_idx < ?`, false); err != nil {
 		return nil, err
 	}
 	return out, nil

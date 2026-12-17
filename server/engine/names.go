@@ -457,26 +457,21 @@ func (e *Engine) Settings(ctx context.Context, key string, para int) (*UnitSetti
 			u.Title = e.nodes[node].Title
 		}
 	}
-	rows, err := e.text.QueryContext(ctx, `SELECT `+entityCols+`, s.role, s.ord, s.source, s.conf, s.ev_book, s.ev_idx FROM setting s
-		JOIN entity e ON e.id = s.entity_id WHERE s.book_id = ? AND s.para_start = ? AND s.para_end = ? ORDER BY s.role, s.ord`, n.Book, start, end)
+	// the node of the evidence paragraph comes with the row (not a query per row: pool_test.go)
+	rows, err := e.text.QueryContext(ctx, `SELECT `+entityCols+`, s.role, s.ord, s.source, s.conf, s.ev_idx, p.node_id FROM setting s
+		JOIN entity e ON e.id = s.entity_id LEFT JOIN para p ON p.id = s.ev_book * ? + s.ev_idx
+		WHERE s.book_id = ? AND s.para_start = ? AND s.para_end = ? ORDER BY s.role, s.ord`, paraIDShift, n.Book, start, end)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	evKeys := map[[2]int]string{}
 	for rows.Next() {
 		var r SettingRow
-		var evBook int
-		if err := scanEntity(rows, &r.Entity, &r.Role, &r.Ord, &r.Source, &r.Conf, &evBook, &r.EvPara); err != nil {
+		var evNode sql.NullInt64
+		if err := scanEntity(rows, &r.Entity, &r.Role, &r.Ord, &r.Source, &r.Conf, &r.EvPara, &evNode); err != nil {
 			return nil, err
 		}
-		k := [2]int{evBook, r.EvPara}
-		if _, ok := evKeys[k]; !ok {
-			if t, err := e.NodeAt(ctx, evBook, r.EvPara); err == nil {
-				evKeys[k] = t.Key
-			}
-		}
-		r.EvKey = evKeys[k]
+		r.EvKey = e.nodeKey(evNode)
 		u.Rows = append(u.Rows, r)
 	}
 	return u, rows.Err()
