@@ -3,13 +3,20 @@ package engine
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"sort"
+	"unicode/utf8"
 )
 
 const (
 	paraIDShift  = 1 << 20 // must match build/write-db.ts PARA_ID_SHIFT
-	maxTextCount = 400
-	defTextCount = 150
+	maxTextCount = 400     // paragraphs of a call that asks for a number of them
+	// A chunk is what the reader loads at a time: the first of a text, and the next / previous one while scrolling.
+	// It is an amount of text, not a number of paragraphs: 150 paragraphs are 6,000 characters of verses and up to
+	// 220,000 of commentary prose. A chunk ends with the paragraph that brings it to textBudget characters (several
+	// screens), and has at most maxChunkParas paragraphs (lists of one word paragraphs).
+	textBudget    = 10000
+	maxChunkParas = 150
 )
 
 // Para is a stored paragraph (text is markup, see shared/markup.ts).
@@ -31,47 +38,70 @@ type TextChunk struct {
 	Nodes []Node `json:"nodes"`
 }
 
-// Text returns paragraphs of the book of key. from < 0 starts at the node; count <= 0 is the node length
-// (capped). The window never extends past the book.
+// Text returns paragraphs of the book of key. from < 0 starts at the node. count > 0 is that many paragraphs (the
+// passage of a link or a gloss); count <= 0 is a chunk to read: the rest of the node, as far as a chunk goes
+// (chunkEnd). The window never extends past the book.
 func (e *Engine) Text(ctx context.Context, key string, from, count int) (*TextChunk, error) {
-	n, err := e.node(key)
+	n, b, err := e.textNode(key)
 	if err != nil {
 		return nil, err
 	}
-	if n.Book < 0 {
-		return nil, &ParamError{"not a text node"}
-	}
-	b := e.books[n.Book]
 	if from < 0 {
 		from = n.Start
 	}
+	from = min(from, b.ParaCount-1)
 	if count <= 0 {
-		count = n.End - from
-		if count > defTextCount {
-			count = defTextCount
-		}
+		return e.textRange(ctx, b, from, min(n.End, from+maxChunkParas, b.ParaCount), textBudget, false)
 	}
-	if count > maxTextCount {
-		count = maxTextCount
-	}
-	if from >= b.ParaCount {
-		from = b.ParaCount - 1
-	}
-	to := from + count
-	if to > b.ParaCount {
-		to = b.ParaCount
-	}
-	return e.textRange(ctx, b, from, to)
+	return e.textRange(ctx, b, from, min(from+min(count, maxTextCount), b.ParaCount), 0, false)
 }
 
-func (e *Engine) textRange(ctx context.Context, b Book, from, to int) (*TextChunk, error) {
-	rows, err := e.text.QueryContext(ctx, "SELECT idx, node_id, rend, num, text FROM para WHERE id >= ? AND id < ? ORDER BY id",
+// TextNext returns the chunk that starts at paragraph from of the book of key (reading on, past the end of the node);
+// TextPrev the chunk that ends before it (reading back).
+func (e *Engine) TextNext(ctx context.Context, key string, from int) (*TextChunk, error) {
+	_, b, err := e.textNode(key)
+	if err != nil {
+		return nil, err
+	}
+	from = max(0, min(from, b.ParaCount-1))
+	return e.textRange(ctx, b, from, min(from+maxChunkParas, b.ParaCount), textBudget, false)
+}
+
+func (e *Engine) TextPrev(ctx context.Context, key string, before int) (*TextChunk, error) {
+	_, b, err := e.textNode(key)
+	if err != nil {
+		return nil, err
+	}
+	before = max(1, min(before, b.ParaCount))
+	return e.textRange(ctx, b, max(0, before-maxChunkParas), before, textBudget, true)
+}
+
+func (e *Engine) textNode(key string) (*Node, Book, error) {
+	n, err := e.node(key)
+	if err != nil {
+		return nil, Book{}, err
+	}
+	if n.Book < 0 {
+		return nil, Book{}, &ParamError{"not a text node"}
+	}
+	return n, e.books[n.Book], nil
+}
+
+// textRange reads the paragraphs [from, to) of a book. budget > 0 makes it a chunk: it ends with the paragraph that
+// brings it to that many characters - counted from `to` backwards when back is set (the chunk before a place).
+func (e *Engine) textRange(ctx context.Context, b Book, from, to, budget int, back bool) (*TextChunk, error) {
+	order := "id"
+	if back {
+		order = "id DESC"
+	}
+	rows, err := e.text.QueryContext(ctx, "SELECT idx, node_id, rend, num, text FROM para WHERE id >= ? AND id < ? ORDER BY "+order,
 		b.ID*paraIDShift+from, b.ID*paraIDShift+to)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	c := &TextChunk{Book: b, From: from, To: to, Paras: make([]Para, 0, to-from), Nodes: []Node{}}
+	c := &TextChunk{Book: b, From: from, To: to, Paras: []Para{}, Nodes: []Node{}}
+	chars := 0
 	for rows.Next() {
 		var p Para
 		var nodeID int
@@ -80,11 +110,22 @@ func (e *Engine) textRange(ctx context.Context, b Book, from, to int) (*TextChun
 		}
 		p.Node = e.nodes[nodeID].Key
 		c.Paras = append(c.Paras, p)
+		if chars += utf8.RuneCountInString(p.Text); budget > 0 && chars >= budget {
+			if back {
+				c.From = p.Idx
+			} else {
+				c.To = p.Idx + 1
+			}
+			break
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	c.Nodes = e.nodesStartingIn(b.ID, from, to)
+	if back {
+		slices.Reverse(c.Paras)
+	}
+	c.Nodes = e.nodesStartingIn(b.ID, c.From, c.To)
 	return c, nil
 }
 

@@ -16,15 +16,19 @@ import (
 //   - at most ssrSlots renders at once; a request that gets no slot within ssrWait is shed: a person gets the app
 //     shell at once (the app renders in the browser), a crawler 503 + Retry-After (search engines slow down, keep the
 //     page);
+//   - a render gives up after ssrTimeout, as an api call does (engine callTimeout): its slot is free again whatever the
+//     database does. A render that gave up, or whose visitor left, is not a page (its queries were cut short): it is
+//     neither sent nor kept in the cache, the request is answered as a shed one;
 //   - the expensive api ops (full text search) have their own slots, busy: 503 busy;
 //   - counters for /api/health and a log line every 10 minutes.
 
 const (
-	ssrSlots  = 4 // one CPU: more do not add throughput (Go conversion: ~270 of the longest pages/s on one Mac core), 4 overlap disk reads
-	ssrWait   = 1500 * time.Millisecond
-	apiSlots  = 3
-	apiWait   = 5 * time.Second
-	retryBots = "120"
+	ssrSlots   = 4 // one CPU: more do not add throughput (Go conversion: ~270 of the longest pages/s on one Mac core), 4 overlap disk reads
+	ssrWait    = 1500 * time.Millisecond
+	ssrTimeout = 10 * time.Second
+	apiSlots   = 3
+	apiWait    = 5 * time.Second
+	retryBots  = "120"
 )
 
 // heavy api ops (the others are a few indexed sqlite reads)
@@ -66,7 +70,7 @@ func (s *slots) release()   { <-s.ch }
 func (s *slots) inUse() int { return len(s.ch) }
 
 type guardStats struct {
-	renders, cacheHits, shedPeople, shedBots, apiBusy, botRequests atomic.Int64
+	renders, cacheHits, shedPeople, shedBots, apiBusy, botRequests, rendersCut atomic.Int64
 }
 
 type guard struct {
@@ -87,20 +91,21 @@ func (g *guard) snapshot() map[string]any {
 		"uptime": time.Since(g.started).Round(time.Second).String(), "rendering": g.ssr.inUse(), "searching": g.api.inUse(),
 		"renders": g.stats.renders.Load(), "cacheHits": g.stats.cacheHits.Load(), "shedPeople": g.stats.shedPeople.Load(),
 		"shedBots": g.stats.shedBots.Load(), "apiBusy": g.stats.apiBusy.Load(), "botRequests": g.stats.botRequests.Load(),
-		"heapMB": m.HeapAlloc >> 20, "sysMB": m.Sys >> 20, "goroutines": runtime.NumGoroutine(),
+		"rendersCut": g.stats.rendersCut.Load(),
+		"heapMB":     m.HeapAlloc >> 20, "sysMB": m.Sys >> 20, "goroutines": runtime.NumGoroutine(),
 	}
 }
 
 // logEvery writes the counters of the last period (journalctl -u tipitaka_app)
 func (g *guard) logEvery(d time.Duration) {
-	var last [6]int64
+	var last [7]int64
 	for range time.Tick(d) {
-		cur := [6]int64{g.stats.renders.Load(), g.stats.cacheHits.Load(), g.stats.shedPeople.Load(), g.stats.shedBots.Load(),
-			g.stats.apiBusy.Load(), g.stats.botRequests.Load()}
+		cur := [7]int64{g.stats.renders.Load(), g.stats.cacheHits.Load(), g.stats.shedPeople.Load(), g.stats.shedBots.Load(),
+			g.stats.apiBusy.Load(), g.stats.botRequests.Load(), g.stats.rendersCut.Load()}
 		var m runtime.MemStats
 		runtime.ReadMemStats(&m)
-		log.Printf("load %v: renders %d, cache hits %d, shed people %d, shed bots %d, api busy %d, bot requests %d; heap %d MB",
-			d, cur[0]-last[0], cur[1]-last[1], cur[2]-last[2], cur[3]-last[3], cur[4]-last[4], cur[5]-last[5], m.HeapAlloc>>20)
+		log.Printf("load %v: renders %d, cache hits %d, shed people %d, shed bots %d, api busy %d, bot requests %d, renders cut %d; heap %d MB",
+			d, cur[0]-last[0], cur[1]-last[1], cur[2]-last[2], cur[3]-last[3], cur[4]-last[4], cur[5]-last[5], cur[6]-last[6], m.HeapAlloc>>20)
 		last = cur
 	}
 }

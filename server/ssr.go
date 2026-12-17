@@ -123,7 +123,8 @@ func (c *ssrCache) put(k string, p page) {
 	}
 }
 
-// render: a redirect, a cached page, or a page rendered in one of the ssr slots (guard.go). ok false: no slot in time
+// render: a redirect, a cached page, or a page rendered in one of the ssr slots (guard.go). ok false: no slot in time,
+// or the render was cut short
 func (a *App) render(ctx context.Context, u *url.URL) (p page, ok bool) {
 	// v2 share links: /?a=<file>-<line>-<script>
 	if q := u.Query().Get("a"); q != "" {
@@ -141,7 +142,15 @@ func (a *App) render(ctx context.Context, u *url.URL) (p page, ok bool) {
 	}
 	defer a.guard.ssr.release()
 	a.guard.stats.renders.Add(1)
+	ctx, cancel := context.WithTimeout(ctx, ssrTimeout)
+	defer cancel()
 	p = a.renderPath(ctx, u.Path)
+	if ctx.Err() != nil {
+		// out of time, or the visitor left: the queries were cut short, so what was built is not the page (a text
+		// without its paragraphs, "not found" for a name that exists)
+		a.guard.stats.rendersCut.Add(1)
+		return page{}, false
+	}
 	if p.status == 200 || p.status == 404 {
 		a.ssr.put(key, p)
 	}

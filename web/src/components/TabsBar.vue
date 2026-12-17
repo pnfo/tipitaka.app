@@ -9,9 +9,10 @@
         :class="['group flex h-full max-w-[220px] shrink-0 cursor-pointer items-center whitespace-nowrap border-b-2 pl-3 pr-1 text-sm', `coll-${tb.coll ?? 'mula'}`,
                  tb.id === tabs.activeId ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-fg']"
         data-testid="tab" @click="$emit('activate', tb.id)" @auxclick.prevent="$event.button === 1 && $emit('close', tb.id)">
-        <span class="coll-dot mr-1.5" />
-        <span class="pali truncate">{{ name(tb) }}</span>
-        <button :class="['ml-1 rounded-full p-0.5 hover:bg-surface2', tb.id === tabs.activeId ? '' : 'opacity-0 group-hover:opacity-100 max-sm:opacity-60']"
+        <span class="coll-dot mr-1.5 shrink-0" />
+        <!-- min-w-0: a flex item is not narrower than its text otherwise, and a long title ran into the next tab -->
+        <span class="pali min-w-0 truncate">{{ name(tb) }}</span>
+        <button :class="['ml-1 shrink-0 rounded-full p-0.5 hover:bg-surface2', tb.id === tabs.activeId ? '' : 'opacity-0 group-hover:opacity-100 max-sm:opacity-60']"
           :aria-label="t('Close')" data-testid="tab-close" @click.stop="$emit('close', tb.id)"><IconX class="h-3.5 w-3.5" /></button>
       </div>
     </div>

@@ -140,7 +140,15 @@ func (e *Engine) call(ctx context.Context, op string, p Params) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return e.Text(ctx, key, from, count)
+		switch p.Get("chunk") { // the reader scrolling on / back from paragraph `from`
+		case "next":
+			return e.TextNext(ctx, key, from)
+		case "prev":
+			return e.TextPrev(ctx, key, from)
+		case "":
+			return e.Text(ctx, key, from, count)
+		}
+		return nil, &ParamError{"chunk must be next or prev"}
 	case "links":
 		key, err := str(p, "key")
 		if err != nil {

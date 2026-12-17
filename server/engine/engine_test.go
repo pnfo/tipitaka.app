@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // tests run on the fixture dbs: npm run build:fixture && npm run build:dict:fixture
@@ -525,5 +526,80 @@ func TestMentions(t *testing.T) {
 	list, err := e.Names(ctx, "", []string{"person"}, 0)
 	if err != nil || len(list) == 0 || list[0].Mentions == 0 {
 		t.Fatalf("names %+v %v", list, err)
+	}
+}
+
+// Chunks (what the reader loads at a time) are an amount of text: reading a book on from its start, or back from its
+// end, gives every paragraph once, and no chunk is more than the budget and its last paragraph.
+func TestTextChunks(t *testing.T) {
+	e := fixture(t)
+	size := func(ps []Para) (n int) {
+		for _, p := range ps {
+			n += utf8.RuneCountInString(p.Text)
+		}
+		return
+	}
+	// back: the chunk was read backwards; whole: it has all that was asked for (the rest of the book or of the text)
+	check := func(b Book, c *TextChunk, back, whole bool) {
+		t.Helper()
+		if len(c.Paras) != c.To-c.From || len(c.Paras) == 0 || c.Paras[0].Idx != c.From || c.Paras[len(c.Paras)-1].Idx != c.To-1 {
+			t.Fatalf("%s [%d, %d): %d paragraphs", b.Name, c.From, c.To, len(c.Paras))
+		}
+		if len(c.Paras) > maxChunkParas {
+			t.Fatalf("%s [%d, %d): more than %d paragraphs", b.Name, c.From, c.To, maxChunkParas)
+		}
+		// it ends with the paragraph that reaches the budget: without that one it is below it ...
+		before := c.Paras[:len(c.Paras)-1]
+		if back {
+			before = c.Paras[1:]
+		}
+		if size(before) >= textBudget {
+			t.Fatalf("%s [%d, %d): %d characters before its last paragraph, more than a chunk", b.Name, c.From, c.To, size(before))
+		}
+		// ... and it is not cut short
+		if !whole && size(c.Paras) < textBudget && len(c.Paras) < maxChunkParas {
+			t.Fatalf("%s [%d, %d): only %d characters in %d paragraphs", b.Name, c.From, c.To, size(c.Paras), len(c.Paras))
+		}
+	}
+	chunks, biggest := 0, 0
+	for _, b := range e.books {
+		at := 0
+		for at < b.ParaCount { // reading on
+			c, err := e.TextNext(ctx, b.RootKey, at)
+			if err != nil || c.From != at {
+				t.Fatalf("%s next from %d: %v, %v", b.Name, at, c, err)
+			}
+			check(b, c, false, c.To == b.ParaCount)
+			at = c.To
+			chunks++
+			biggest = max(biggest, size(c.Paras))
+		}
+		at = b.ParaCount
+		for at > 0 { // reading back
+			c, err := e.TextPrev(ctx, b.RootKey, at)
+			if err != nil || c.To != at {
+				t.Fatalf("%s before %d: %v, %v", b.Name, at, c, err)
+			}
+			check(b, c, true, c.From == 0)
+			at = c.From
+		}
+	}
+	t.Logf("%d books in %d chunks, the biggest %d characters", len(e.books), chunks, biggest)
+	// the first chunk of a text ends with the text; a call for a number of paragraphs gets that many
+	for _, n := range e.nodes {
+		if n.Book < 0 {
+			continue
+		}
+		c, err := e.Text(ctx, n.Key, -1, 0)
+		if err != nil || c.From != n.Start || c.To > n.End {
+			t.Fatalf("%s: %v, %v", n.Key, c, err)
+		}
+		check(e.books[n.Book], c, false, c.To == n.End)
+	}
+	if c, _ := e.Text(ctx, "dn-1", 0, 300); len(c.Paras) != min(300, c.Book.ParaCount) {
+		t.Errorf("300 paragraphs asked for, %d", len(c.Paras))
+	}
+	if _, err := e.Call(ctx, "text", MapParams{"key": "dn-1", "from": "0", "chunk": "sideways"}); ErrorCode(err) != "bad_request" {
+		t.Errorf("chunk=sideways: %v", err)
 	}
 }

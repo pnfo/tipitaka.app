@@ -146,7 +146,12 @@ export class Api {
   meta = () => this.call<Meta>('meta')
   children = (key: string) => this.call<TNode[]>('children', { key })
   node = (key: string) => this.call<NodeInfo>('node', { key })
+  /** the first chunk of a text; with from and count that many paragraphs of its book (a passage) */
   text = (key: string, from?: number, count?: number) => this.call<TextChunk>('text', { key, from, count })
+  /** the chunk the reader loads next: the one starting at paragraph from of the book (the server decides how much: an amount of text) */
+  textNext = (key: string, from: number) => this.call<TextChunk>('text', { key, from, chunk: 'next' })
+  /** the chunk ending before paragraph from */
+  textPrev = (key: string, from: number) => this.call<TextChunk>('text', { key, from, chunk: 'prev' })
   links = (key: string, from?: number, to?: number) => this.call<Link[]>('links', { key, from, to })
   glosses = (key: string, from?: number, to?: number) => this.call<Gloss[]>('glosses', { key, from, to })
   titles = (q: string, filter?: string[], limit?: number) => this.call<TitleHit[]>('titles', { q, filter: filter?.join(','), limit })

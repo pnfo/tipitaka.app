@@ -18,7 +18,7 @@
         @pointerdown="tb.id !== tabs.activeId && activate(tb.id)">
         <ReaderPane :ref="el => setPane(tb.id, el)" :tab="tb" contained :active="tb.id === tabs.activeId" closable
           :data-pane="tb.id" @info="i => onInfo(tb.id, i)" @visible="(k, p, i) => onVisible(tb.id, k, p, i)" @word="onWord" @alongside="openAlongside"
-          @scrolled="onColumnScroll(tb.id)" @activate="activate(tb.id)" @close="closeTab(tb.id)">
+          @scrolled="onColumnScroll(tb.id)" @ready="onPaneReady(tb.id)" @activate="activate(tb.id)" @close="closeTab(tb.id)">
           <template v-if="i === shownTabs.length - 1" #actions>
             <TabsBar list-only @activate="activate" @close="closeTab" @close-others="closeOthers" />
           </template>
@@ -195,21 +195,33 @@ function onColumnScroll(id: number) {
   if (!showColumns.value || !settings.syncScroll || id !== driver || frame) return
   frame = requestAnimationFrame(() => {
     frame = 0
-    const srcRoot = panes.get(id)?.scrollRoot()
-    if (!srcRoot) return
-    const src = anchorsOf(id, srcRoot)
-    for (const [other, pane] of panes) {
-      if (other === id || !linked(id, other)) continue
-      const root = pane.scrollRoot()
-      if (!root) continue
-      const y = mapY(src, anchorsOf(other, root), srcRoot.scrollTop + TOP)
-      if (y !== null) root.scrollTop = y - TOP
-    }
+    follow(id)
   })
+}
+/** the other columns go to the place of the reading line of this one, by the underlines both have loaded */
+function follow(id: number, only?: number) {
+  const srcRoot = panes.get(id)?.scrollRoot()
+  if (!srcRoot) return
+  const src = anchorsOf(id, srcRoot)
+  for (const [other, pane] of panes) {
+    if (other === id || (only !== undefined && other !== only) || !linked(id, other)) continue
+    const root = pane.scrollRoot()
+    if (!root) continue
+    const y = mapY(src, anchorsOf(other, root), srcRoot.scrollTop + TOP)
+    if (y !== null) root.scrollTop = y - TOP
+  }
+}
+// A column that follows loads its text a chunk at a time (an amount of text, engine textBudget), and a commentary is
+// many times its text: the place it has to go to is often in a chunk that is not there yet. When more of it has come
+// (with its underlines), it is placed again; it loads on from there until it has the place.
+function onPaneReady(id: number) {
+  anchorCache.delete(id) // its underlines have come: they do not change the height the cache goes by
+  if (showColumns.value && settings.syncScroll && driver >= 0 && id !== driver && panes.has(driver)) follow(driver, id)
 }
 
 function syncColumns(id: number, para: number) {
-  // paragraph links: only for columns that the gloss anchors could not place (not loaded yet, no glosses)
+  // paragraph links: for columns that do not have the linked paragraph yet (it is loaded: scrollToPara), and for
+  // those that the gloss anchors could not place (no glosses)
   if (id !== driver) return
   const src = panes.get(id)
   const srcRoot = src?.scrollRoot()
@@ -217,9 +229,9 @@ function syncColumns(id: number, para: number) {
   const a = anchorsOf(id, srcRoot)
   for (const [other, pane] of panes) {
     if (other === id || !linked(id, other)) continue
-    const root = pane.scrollRoot()
-    if (root && mapY(a, anchorsOf(other, root), srcRoot.scrollTop + TOP) !== null) continue
     const target = src.linkTarget(para, pane.book())
+    const root = pane.scrollRoot()
+    if (target !== undefined && pane.has(target) && root && mapY(a, anchorsOf(other, root), srcRoot.scrollTop + TOP) !== null) continue
     if (target !== undefined) pane.scrollToPara(target)
   }
 }

@@ -1,7 +1,7 @@
 <template>
   <div>
-    <!-- the chevron (its own button: open / close the branch) is centred on the first line of the title: its box has the
-         title's padding and line height, so the row does not get taller -->
+    <!-- the chevron (its own button: open / close the branch) has the title's padding and line height, so the row does not
+         get taller. A title is one line and whole: the tree scrolls sideways for the long ones (TreeDrawer) -->
     <div class="group flex items-start rounded-md" :class="isCurrent ? 'bg-primary-soft text-primary' : 'hover:bg-surface2'" :style="{ paddingLeft: `${depth * INDENT}px` }"
       @keydown.right="node.children && !open && tree.toggle(node.key)" @keydown.left="node.children && open && tree.toggle(node.key)">
       <button v-if="node.children" class="flex w-7 shrink-0 justify-center py-1 leading-snug" data-testid="tree-toggle-branch"
@@ -11,7 +11,7 @@
         </span>
       </button>
       <span v-else class="w-7 shrink-0" />
-      <RouterLink :to="{ name: 'read', params: { script, key: node.key } }" class="pali min-w-0 flex-1 py-1 pr-2 leading-snug"
+      <RouterLink :to="{ name: 'read', params: { script, key: node.key } }" class="pali flex-1 whitespace-nowrap py-1 pr-2 leading-snug"
         :aria-current="isCurrent ? 'page' : undefined" @click="onClick">
         {{ conv(node.title) }}
       </RouterLink>

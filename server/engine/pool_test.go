@@ -123,7 +123,8 @@ func opSamples(t testing.TB, e *Engine) map[string][]MapParams {
 			continue
 		}
 		mid := strconv.Itoa((n.Start + n.End) / 2)
-		s["text"] = append(s["text"], MapParams{"key": n.Key}, MapParams{"key": n.Key, "from": mid, "count": "50"})
+		s["text"] = append(s["text"], MapParams{"key": n.Key}, MapParams{"key": n.Key, "from": mid, "count": "50"},
+			MapParams{"key": n.Key, "from": mid, "chunk": "next"}, MapParams{"key": n.Key, "from": mid, "chunk": "prev"})
 		for _, op := range []string{"links", "glosses", "paranames"} {
 			s[op] = append(s[op], withLang(MapParams{"key": n.Key}), withLang(MapParams{"key": n.Key, "from": strconv.Itoa(n.Start), "to": strconv.Itoa(n.End)}))
 		}

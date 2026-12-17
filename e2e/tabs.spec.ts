@@ -57,4 +57,42 @@ test.describe('tabs and columns (v2 tab views)', () => {
     await page.goto('/latn/dn-1-2')
     await expect(page.getByTestId('tab-bar')).toHaveCount(0)
   })
+
+  test('long titles: a tab ends in … and does not run into the next one; a tree title is one line, whole, the tree scrolls sideways', async ({ page, isMobile }) => {
+    await page.goto('/latn/settings')
+    await page.getByTestId('tabview-tabbed').click()
+    await page.goto('/latn/dn-1-1')
+    await page.goto('/latn/dn-1-2')
+    await expect(page.getByTestId('tab')).toHaveCount(2)
+    // every title becomes long (the titles of the test texts are short): wide letter spacing, and spaces to break at
+    await page.addStyleTag({ content: '[data-testid="tab"] .pali, [data-testid="tree"] a { letter-spacing: 1.5em; word-spacing: 2em }' })
+    const tabs = await page.getByTestId('tab').evaluateAll(els => els.map(el => {
+      const box = el.getBoundingClientRect(), close = el.querySelector('[data-testid="tab-close"]')!.getBoundingClientRect()
+      const title = el.querySelector('.pali')!
+      return { left: box.left, right: box.right, closeRight: close.right, cut: title.scrollWidth > title.clientWidth }
+    }))
+    for (const [i, tb] of tabs.entries()) {
+      expect(tb.cut, 'the title is cut').toBe(true)
+      expect(tb.closeRight, 'the close button is inside its tab').toBeLessThanOrEqual(tb.right + 0.5)
+      if (i > 0) expect(tb.left, 'a tab starts where the one before ends').toBeGreaterThanOrEqual(tabs[i - 1].right - 0.5)
+    }
+    if (isMobile) await page.getByTestId('tree-toggle').click()
+    const tree = page.getByTestId('tree')
+    const rows = await tree.locator('a').evaluateAll(els => els.map(el => {
+      const cs = getComputedStyle(el)
+      return { lines: (el.getBoundingClientRect().height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight),
+        whole: el.scrollWidth <= el.clientWidth, text: el.textContent!.trim() }
+    }))
+    expect(rows.length).toBeGreaterThan(3)
+    for (const r of rows) {
+      expect(r.lines, `${r.text} is one line`).toBeLessThan(1.5)
+      expect(r.whole, `${r.text} is not cut`).toBe(true)
+    }
+    // the long titles are reached by scrolling the tree sideways; the page itself does not get wider
+    const [sw, cw] = await tree.evaluate(el => [el.scrollWidth, el.clientWidth])
+    expect(sw).toBeGreaterThan(cw)
+    await tree.evaluate(el => { el.scrollLeft = el.scrollWidth })
+    expect(await tree.evaluate(el => el.scrollLeft)).toBeGreaterThan(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  })
 })

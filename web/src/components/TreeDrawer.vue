@@ -8,10 +8,11 @@
         <span class="pali truncate">{{ conv(COLL_NAME[c.coll]) }}</span>
       </button>
     </div>
-    <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 py-2 text-base" data-testid="tree">
-      <template v-if="rootNode">
+    <div ref="scroller" class="min-h-0 flex-1 overflow-auto overscroll-contain px-1 py-2 text-base" data-testid="tree">
+      <!-- titles are one line each: the rows are as wide as the longest one (at least the drawer), and the tree scrolls sideways -->
+      <div v-if="rootNode" class="w-max min-w-full">
         <TreeNode v-for="n in tree.children.get(rootNode.key) ?? []" :key="n.key" :node="n" :depth="0" />
-      </template>
+      </div>
       <div v-else class="p-3 text-muted">{{ t('Loading…') }}</div>
     </div>
   </nav>
@@ -43,6 +44,9 @@ watch(() => tree.coll, async c => {
 // keep the current node in view
 watch(() => tree.current, async () => {
   await nextTick()
-  setTimeout(() => scroller.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'center' }), 50)
+  setTimeout(() => {
+    scroller.value?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'center' })
+    if (scroller.value) scroller.value.scrollLeft = 0 // (a long title is not scrolled to its end: titles are read from their start)
+  }, 50)
 })
 </script>

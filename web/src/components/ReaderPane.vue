@@ -53,7 +53,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import IconChevron from '~icons/lucide/chevron-right'
 import IconX from '~icons/lucide/x'
 import TextColumn from './TextColumn.vue'
@@ -72,6 +72,7 @@ const emit = defineEmits<{
   visible: [key: string, para: number, info: NodeInfo]
   word: [shown: string, glosses: Gloss[], para: { key: string; para: number }]
   scrolled: []
+  ready: []
   alongside: [key: string, para: number | undefined]
   activate: []
   close: []
@@ -134,12 +135,16 @@ async function onLoaded(from: number, to: number) {
       glosses.value = [...seen.values()]
     }).catch(() => { /* older databases have no glosses */ }),
   ])
+  await nextTick()
+  if (key === props.tab.key) emit('ready') // the new text has its links and underlines (linked columns place it now)
 }
 const spans = computed(() => glossSpans(glosses.value))
 const glossesOf = (ids: number[]) => glosses.value.filter(g => ids.includes(g.g))
 
 defineExpose({
   scrollToPara: (i: number) => column.value?.scrollToPara(i),
+  /** is this paragraph of the book loaded */
+  has: (i: number) => column.value?.has(i) ?? false,
   /** paragraphs of another book linked from the given paragraph or the next linked one */
   linkTarget(para: number, book: number): number | undefined {
     const cands = links.value.filter(l => l.b === book && l.i >= para).sort((a, b) => a.i - b.i)

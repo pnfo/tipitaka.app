@@ -79,7 +79,6 @@ const from = ref(0), to = ref(0)
 const loadingPrev = ref(false), loadingNext = ref(false)
 const loading = ref(true) // the first chunk of a text
 const note = ref<{ el: HTMLElement; html: string } | null>(null)
-const CHUNK = 150
 
 const hl = computed(() => wordsRegex(props.highlight ?? []))
 const opts = computed(() => ({ notes: settings.notes, pageRefs: settings.pageRefs, paraNums: settings.paraNums, highlight: hl.value }))
@@ -109,9 +108,8 @@ async function init() {
   let c
   try {
     c = await api.text(props.nodeKey)
-    if (first !== undefined && (first < c.from || first >= c.to)) {
-      c = await api.text(props.nodeKey, Math.max(0, first - 20), CHUNK)
-    }
+    // (the paragraph to show is further on, or before the text: the chunk that starts with it)
+    if (first !== undefined && (first < c.from || first >= c.to)) c = await api.textNext(props.nodeKey, first)
   } finally {
     if (my === gen) loading.value = false // (an older load leaves it to the newer one)
   }
@@ -139,7 +137,7 @@ async function loadNext() {
   loadingNext.value = true
   const my = gen
   try {
-    const c = await api.text(props.nodeKey, to.value, CHUNK)
+    const c = await api.textNext(props.nodeKey, to.value)
     if (my !== gen || c.from !== to.value) return
     paras.value = paras.value.concat(c.paras)
     to.value = c.to
@@ -154,9 +152,8 @@ async function loadPrev() {
   loadingPrev.value = true
   const my = gen
   try {
-    const start = Math.max(0, from.value - CHUNK)
-    const c = await api.text(props.nodeKey, start, from.value - start)
-    if (my !== gen) return
+    const c = await api.textPrev(props.nodeKey, from.value)
+    if (my !== gen || c.to !== from.value) return
     // keep the reading position: measure the height added above
     const el = scrollEl()
     const before = scrollHeight()
@@ -178,7 +175,7 @@ async function scrollToPara(i: number) {
   if (!book.value) return
   if (i < from.value || i >= to.value) {
     const my = ++gen
-    const c = await api.text(props.nodeKey, Math.max(0, i - 20), CHUNK)
+    const c = await api.textNext(props.nodeKey, i)
     if (my !== gen) return
     paras.value = c.paras
     from.value = c.from
@@ -236,7 +233,9 @@ function openMenu(i: number, anchor: HTMLElement) {
   menuFor.value = i
   emit('menu', p, anchor)
 }
-defineExpose({ scrollToPara, menuClosed: () => { menuFor.value = null }, scrollRoot: () => root.value ?? null })
+defineExpose({ scrollToPara, menuClosed: () => { menuFor.value = null }, scrollRoot: () => root.value ?? null,
+  /** is this paragraph of the book among the loaded ones */
+  has: (i: number) => paras.value.length > 0 && i >= from.value && i < to.value })
 
 // the last tapped paragraph shows its options button (touch screens have no hover)
 const tapped = ref<number | null>(null)

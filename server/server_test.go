@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"html"
 	"io"
@@ -333,5 +334,29 @@ func TestNamesLang(t *testing.T) {
 	_, body = get(t, h, "/api/entity?slug=rajagaha&lang=si")
 	if err := json.Unmarshal([]byte(body), &si); err != nil || si.Meaning != en.Meaning || si.MeaningLocal == "" || si.FamilyLocal == "" {
 		t.Fatalf("sinhala: %v %+v", err, si)
+	}
+}
+
+// A render that is cut short (the visitor left, or it ran out of time) is not a page: its queries failed, so the text
+// has no paragraphs and a name that exists is "not found". It is neither sent nor cached.
+func TestRenderCutShort(t *testing.T) {
+	app := testApp(t)
+	h := app.Handler()
+	for _, path := range []string{"/latn/dn-1-1", "/latn/names/savatthi", "/latn/dict/dhamma"} {
+		gone, cancel := context.WithCancel(context.Background())
+		cancel()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil).WithContext(gone))
+		if strings.Contains(rec.Body.String(), `id="ssr"`) {
+			t.Errorf("%s: a cut short render was sent", path)
+		}
+		whole := httptest.NewRecorder() // the same page asked for again is rendered, not taken from the cache
+		h.ServeHTTP(whole, httptest.NewRequest("GET", path, nil))
+		if whole.Code != 200 || !strings.Contains(whole.Body.String(), `id="ssr"`) || (path == "/latn/dn-1-1" && !strings.Contains(whole.Body.String(), `<p id="p`)) {
+			t.Errorf("%s after a cut short render: status %d, the page is not whole", path, whole.Code)
+		}
+	}
+	if _, body := get(t, h, "/api/health"); !strings.Contains(body, `"rendersCut":3`) {
+		t.Errorf("health: %s", body)
 	}
 }
