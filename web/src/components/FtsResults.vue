@@ -41,22 +41,24 @@
       <p class="mb-3 text-center text-muted">{{ t('No results') }}</p>
       <Suggestions class="justify-center" :words="res.suggest" to="search" />
     </div>
-    <template v-else-if="res">
+    <!-- (dimmed while the next search runs) -->
+    <div v-else-if="res" class="transition-opacity" :class="{ 'opacity-50': loading }" :aria-busy="loading">
       <!-- nothing was found as typed: how these were found -->
       <div v-if="res.relaxed?.length" class="card mb-3 space-y-2 text-sm" data-testid="fts-relaxed">
         <p v-for="r in res.relaxed" :key="r">{{ RELAXED[r] }}</p>
         <Suggestions :words="res.suggest" to="search" />
       </div>
       <div class="mb-2 text-sm text-muted" data-testid="fts-summary">
-        {{ t('{0} word forms', res.combos.length) }} · {{ t('{0} matches in {1} texts', res.total, res.groups.length) }}
-        <span v-if="res.truncated" class="text-error"> · {{ t('the query is broad, results are limited') }}</span>
+        <!-- (one word: the most frequent forms are listed, their numbers are complete) -->
+        {{ t('{0} word forms', res.truncated && terms.length === 1 ? `${res.combos.length}+` : res.combos.length) }} · {{ t('{0} matches in {1} texts', res.total, groupsTotal) }}
+        <span v-if="res.truncated && terms.length > 1"> · {{ t('the query is broad, results are limited') }}</span>
       </div>
       <!-- narrow screens: the word forms and the texts are two tabs; choosing a form shows its texts -->
       <div v-if="tabs" class="mb-3 flex rounded-full border border-line p-0.5" role="tablist" data-testid="fts-tabs">
         <button class="seg flex-1" :class="{ on: pane === 'forms' }" role="tab" :aria-selected="pane === 'forms'" data-testid="fts-tab-forms" @click="pane = 'forms'">
           {{ t('Word forms') }} <span class="tabular-nums">{{ res.combos.length }}</span></button>
         <button class="seg flex-1" :class="{ on: pane === 'texts' }" role="tab" :aria-selected="pane === 'texts'" data-testid="fts-tab-texts" @click="pane = 'texts'">
-          {{ t('Texts') }} <span class="tabular-nums">{{ res.groups.length }}</span></button>
+          {{ t('Texts') }} <span class="tabular-nums">{{ groupsTotal }}</span></button>
       </div>
       <div class="md:flex md:items-start md:gap-4">
         <!-- word forms (whole: they wrap) -->
@@ -86,7 +88,7 @@
             <button class="chip" :class="{ on: opt('sortFreq') }" data-testid="opt-sortFreq" @click="setOpt('sortFreq', !opt('sortFreq'))">{{ t('Sort by number of hits') }}</button>
           </div>
           <ul class="divide-y divide-line rounded-xl border border-line bg-surface" data-testid="fts-groups">
-            <li v-for="g in res.groups.slice(0, groupLimit)" :key="g.key" :class="`coll-${g.coll}`" data-testid="fts-group">
+            <li v-for="g in res.groups" :key="g.key" :class="`coll-${g.coll}`" data-testid="fts-group">
               <div class="flex items-center gap-2 px-3 py-2">
                 <button class="flex h-6 w-6 shrink-0 items-center justify-center rounded text-muted hover:text-fg" :aria-expanded="!!open[g.key]" :aria-label="t('Show the hits')"
                   data-testid="group-expand" @click="toggle(g)">
@@ -107,18 +109,18 @@
               </div>
             </li>
           </ul>
-          <div v-if="res.groups.length > groupLimit" class="mt-3 text-center">
-            <button class="btn" data-testid="groups-more" @click="groupLimit += 200">{{ t('Show more texts') }} ({{ res.groups.length - groupLimit }})</button>
+          <div v-if="groupsTotal > res.groups.length && !res.groupsTruncated" class="mt-3 text-center">
+            <button class="btn" data-testid="groups-more" @click="moreGroups">{{ t('Show more texts') }} ({{ groupsTotal - res.groups.length }})</button>
           </div>
           <p v-if="res.groupsTruncated" class="mt-2 text-xs text-muted">{{ t('Only the first {0} texts are listed. Use the filters to narrow the search.', res.groups.length) }}</p>
         </div>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import IconChevron from '~icons/lucide/chevron-right'
 import IconBack from '~icons/lucide/arrow-left'
@@ -175,7 +177,8 @@ function setOpt(k: string, v: boolean | string) {
 const res = ref<FtsResult | null>(null)
 const error = ref('')
 const loading = ref(false)
-const groupLimit = ref(200)
+const GROUPS = 200 // texts listed at first, and with each "Show more texts"
+const groupsTotal = computed(() => res.value?.groupsTotal ?? res.value?.groups.length ?? 0)
 const open = reactive<Record<string, { hits: FtsHit[]; page: number }>>({})
 const params = computed(() => {
   const many = terms.value.length > 1
@@ -184,15 +187,19 @@ const params = computed(() => {
 })
 
 let gen = 0
+let abort: AbortController | null = null // the search that runs (none on old WebViews)
+const stop = () => { abort?.abort(); abort = null }
+onUnmounted(() => { gen++; stop() })
 watch(params, async p => {
   for (const k of Object.keys(open)) delete open[k]
-  groupLimit.value = 200
-  if (!p.q) { res.value = null; return }
   const my = ++gen
+  stop()
+  if (!p.q) { res.value = null; loading.value = false; return }
+  if (typeof AbortController !== 'undefined') abort = new AbortController()
   loading.value = true
   error.value = ''
   try {
-    const r = await api.fts({ ...p, pageSize: 0 })
+    const r = await api.fts({ ...p, pageSize: 0, groups: GROUPS }, abort?.signal)
     if (my !== gen) return
     res.value = r
     countResult(props.kind, p.q, !r.combos.length ? 'none' : r.relaxed?.length || props.kind === 'titles' ? 'relaxed' : 'ok')
@@ -207,6 +214,12 @@ watch(params, async p => {
 
 const allFreq = computed(() => res.value?.combos.reduce((s, c) => s + c.freq, 0) ?? 0)
 
+async function moreGroups() {
+  const my = gen, shown = res.value
+  if (!shown) return
+  const r = await api.fts({ ...params.value, pageSize: 0, groups: shown.groups.length + GROUPS })
+  if (my === gen) res.value = r
+}
 async function loadHits(g: FtsGroup, page: number) {
   const r = await api.fts({ ...params.value, group: g.key, page, pageSize: 20 })
   return r.hits
@@ -259,6 +272,7 @@ function snippet(h: FtsHit): string {
 .combo { display: flex; width: 100%; align-items: center; gap: .5rem; border-radius: .5rem; border: 1px solid transparent; padding: .3rem .6rem; font-size: .95rem; text-align: left; }
 .combo:hover { background: var(--c-surface2); }
 .combo.on { border-color: var(--c-primary); background: var(--c-primary-soft); color: var(--c-primary); }
+.combo.on .text-muted { color: inherit; }
 .seg { border-radius: 9999px; padding: .15rem .75rem; font-size: .875rem; color: var(--c-muted); }
 .seg.on { background: var(--c-primary-soft); color: var(--c-primary); }
 </style>

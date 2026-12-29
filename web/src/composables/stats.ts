@@ -133,7 +133,7 @@ export function startStats(router: Router, isNew: boolean, settings: { script: s
 
   const tally = active = new Tally()
   const api = useApi(), source = api.source
-  api.source = { call: (op, params) => { tally.op(op, params); return source.call(op, params) } }
+  api.source = { call: (op, params, signal) => { tally.op(op, params); return source.call(op, params, signal) } }
   tally.route(router.currentRoute.value) // the first page, when the router was ready before this (else it has no name yet)
   router.afterEach((to, from) => tally.route(to, from.matched.length ? from : undefined))
 

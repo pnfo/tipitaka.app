@@ -4,7 +4,7 @@
 #                                            messense/macos-cross-toolchains, x86_64-unknown-linux-gnu-gcc; needs glibc 2.14)
 # The dbs are the local ones (db/, npm run build:data / build:dict).
 # Server layout (~/www/tipitaka.app):
-#   db/text-<content_hash>.db, db/dict-<hash>.db   shared by releases, only uploaded when new (disk is small)
+#   db/text-<hash>.db, db/dict-<hash>.db   shared by releases, only uploaded when new (disk is small)
 #   releases/<ts>/{tipitaka_app, dist/, db/ -> symlinks}  and `current` -> releases/<ts>
 # The systemd unit (server/tipitaka_app.service) runs current/tipitaka_app. Old releases and dbs beyond the
 # previous one are pruned.
@@ -24,7 +24,8 @@ fi
 # always a fresh web build: an old web/dist would not match the binary and the dbs
 npm run build:web
 TS=$(date +%Y%m%d-%H%M%S)
-TEXT="text-$(node -p "require('./db/build-info.json').content_hash").db"
+# (by the file, not the content hash: the same content with other indexes is another file)
+TEXT="text-$(shasum db/text.db | cut -c1-12).db"
 DICT="dict-$(shasum db/dict.db | cut -c1-12).db"
 REL="$BASE/releases/$TS"
 ssh "$HOST" "mkdir -p $BASE/db $REL/db && df -h ~ | tail -1"

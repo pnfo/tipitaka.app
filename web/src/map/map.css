@@ -1,7 +1,7 @@
 /* the map of places (draw.ts): colours of the light / sepia / green / dark themes */
 .tmap {
   --map-sea: #dfe7ea; --map-land: #f6efe2; --map-mountain: #e4d6bf; --map-river: #6e9fbf; --map-coast: #9fb6c0;
-  --map-border: #c9b9a3; --map-label: #6b625c; --map-river-label: #4f7c99; --map-place: var(--c-primary);
+  --map-border: #c9b9a3; --map-label: #6b625c; --map-river-label: #3a627d; --map-place: var(--c-primary);
   --map-place-fill: #fff; --map-journey: #b4541f;
   background: var(--map-sea); font-family: inherit;
 }
@@ -10,7 +10,7 @@
 }
 .theme-green .tmap {
   --map-sea: #d3e1dc; --map-land: #eaf1e3; --map-mountain: #d5dcc1; --map-river: #5f93a8; --map-coast: #9fb5ab;
-  --map-border: #b5c4ab; --map-label: #55645a; --map-river-label: #4a7d8f; --map-journey: #8a5a1f;
+  --map-border: #b5c4ab; --map-label: #55645a; --map-river-label: #35616f; --map-journey: #8a5a1f;
 }
 .dark .tmap {
   --map-sea: #1a2429; --map-land: #2a2622; --map-mountain: #3f362d; --map-river: #4f86a8; --map-coast: #3f4d53;

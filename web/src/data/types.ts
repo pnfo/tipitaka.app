@@ -55,7 +55,7 @@ export interface TitleHit extends TNode { parent: string; bookTitle: string }
 export interface Combo { id: number; words: string[]; freq: number; books: number }
 export interface FtsHit { combo: number; book: number; para: number; key: string; title: string; path: string; offs: number[]; text: string }
 export interface FtsGroup { key: string; title: string; path: string; coll: Coll; count: number; para: number }
-export interface FtsResult { combos: Combo[]; total: number; page: number; pageSize: number; hits: FtsHit[]; groups: FtsGroup[]; groupsTruncated?: boolean; truncated: boolean; tokens: number[]
+export interface FtsResult { combos: Combo[]; total: number; page: number; pageSize: number; hits: FtsHit[]; groups: FtsGroup[]; groupsTruncated?: boolean; /** all the texts with hits (groups: at most as many as asked for) */ groupsTotal?: number; truncated: boolean; tokens: number[]
   /** relax: how a query without results was widened (server/engine/relax.go), or queries one letter away */
   relaxed?: ('first' | 'marks' | 'near')[]; suggest?: string[] }
 

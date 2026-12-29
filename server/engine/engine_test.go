@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -402,6 +403,48 @@ func TestFtsGroups(t *testing.T) {
 	}
 	if _, err := e.Fts(ctx, FtsQuery{Terms: []string{"bhikkhave"}, Combo: 0, Group: "nope"}); ErrorCode(err) != "bad_request" {
 		t.Fatal("unknown group")
+	}
+}
+
+// groups=N lists the first texts only, their number and the matches stay complete; the forms of a word are counted in
+// the filtered books
+func TestFtsGroupsLimit(t *testing.T) {
+	e := fixture(t)
+	call := func(p MapParams) *FtsResult {
+		t.Helper()
+		r, err := e.Call(ctx, "fts", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.(*FtsResult)
+	}
+	all := call(MapParams{"q": "bhikkhave", "pageSize": "0", "combo": "0"})
+	one := call(MapParams{"q": "bhikkhave", "pageSize": "0", "combo": "0", "groups": "1"})
+	if len(all.Groups) < 2 || len(one.Groups) != 1 || one.Groups[0].Key != all.Groups[0].Key {
+		t.Fatalf("groups %d, with groups=1 %d", len(all.Groups), len(one.Groups))
+	}
+	if one.GroupsTotal != len(all.Groups) || one.Total != all.Total {
+		t.Fatalf("groupsTotal %d of %d, total %d of %d", one.GroupsTotal, len(all.Groups), one.Total, all.Total)
+	}
+	// every form can be chosen, and has as many hits as its number says
+	for _, filter := range []string{"", "atta"} {
+		forms := call(MapParams{"q": "dhamma", "pageSize": "0", "filter": filter}).Combos
+		for i, c := range forms {
+			r := call(MapParams{"q": "dhamma", "pageSize": "0", "filter": filter, "combo": strconv.Itoa(i)})
+			sum := 0
+			for _, g := range r.Groups {
+				sum += g.Count
+			}
+			if r.Total != c.Freq || sum != c.Freq {
+				t.Fatalf("filter %q form %v: freq %d total %d in texts %d", filter, c.Words, c.Freq, r.Total, sum)
+			}
+			if i > 0 && c.Freq > forms[i-1].Freq {
+				t.Fatalf("filter %q: %v is after a rarer form", filter, c.Words)
+			}
+		}
+		if len(forms) < 3 {
+			t.Fatalf("filter %q: %d forms", filter, len(forms))
+		}
 	}
 }
 

@@ -39,7 +39,7 @@
         <p v-if="info.homonyms.length" class="mb-4 text-sm" data-testid="entity-homonyms">
           {{ t('Others of this name:') }}
           <template v-for="(h, i) in info.homonyms" :key="h.slug">
-            <span v-if="i">, </span><RouterLink :to="{ name: 'names', params: { script, slug: h.slug } }" class="underline hover:text-primary">{{ meaningOf(h) || h.lemma }}</RouterLink>
+            <span v-if="i">, </span><RouterLink :to="{ name: 'names', params: { script, slug: h.slug } }" class="underline hover:text-primary">{{ (meaningOf(h) || h.lemma).replace(/\.$/, '') }}</RouterLink>
           </template>
         </p>
 

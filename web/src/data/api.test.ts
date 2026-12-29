@@ -52,6 +52,20 @@ describe('Api cache', () => {
     await api.node('x')
     expect(call).toHaveBeenCalledTimes(1)
   })
+  it('an aborted search can be asked again', async () => {
+    const call = vi.fn((_op: string, _p: unknown, signal?: AbortSignal) => new Promise((ok, fail) => {
+      if (!signal) ok({ combos: [] })
+      signal?.addEventListener('abort', () => fail(new Error('aborted')))
+    }))
+    const api = new Api({ call } as never)
+    const ctl = new AbortController()
+    const first = api.fts({ q: 'dhamma' }, ctl.signal)
+    ctl.abort()
+    const again = api.fts({ q: 'dhamma' })
+    await expect(first).rejects.toThrow('aborted')
+    expect(await again).toEqual({ combos: [] })
+    expect(call).toHaveBeenCalledTimes(2)
+  })
   it('reads the ssr data script', () => {
     document.body.innerHTML = '<script type="application/json" id="ssr-data">{"node|{}":1}</script>'
     expect(readSsrData()).toEqual({ 'node|{}': 1 })

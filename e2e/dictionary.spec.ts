@@ -93,6 +93,29 @@ test.describe('dictionary', () => {
     await expect(page).toHaveURL(/\/latn\/dn-1-1-1#p6$/)
   })
 
+  test('the dictionaries in the interface language come first', async ({ page }) => {
+    await page.goto('/latn/dict/sannipatita')
+    await expect(page.getByTestId('dict-section-rest')).toBeVisible()
+    await expect(page.getByTestId('dict-section-own')).toHaveCount(0) // English
+    await page.addInitScript(() => localStorage.setItem('tipitaka.app-settings-3', JSON.stringify({ script: 'latn', uiLang: 'th' })))
+    await page.reload()
+    const own = page.getByTestId('dict-section-own')
+    await expect(own.locator('[data-dict-code=th-bhumibol]').first()).toBeVisible()
+    await expect(own.locator('[data-dict-code^=en-]')).toHaveCount(0)
+    const ids = await page.locator('[data-testid^=dict-section-], [data-testid=dict-dpd-section]').evaluateAll(els => els.map(e => (e as HTMLElement).dataset.testid))
+    expect(ids[0]).toBe('dict-section-own')
+    expect(ids).toHaveLength(new Set(ids).size)
+  })
+
+  test('a very long entry is folded', async ({ page }) => {
+    await page.goto('/latn/dict/dhamma')
+    const more = page.getByTestId('dict-unfold')
+    await expect(more.first()).toBeVisible()
+    const n = await more.count()
+    await more.first().click()
+    await expect(more).toHaveCount(n - 1)
+  })
+
   test('unknown words', async ({ page }) => {
     await page.goto('/latn/dict/xqzzv')
     await expect(page.getByTestId('dict-empty')).toBeVisible()

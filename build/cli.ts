@@ -71,7 +71,7 @@ const hash = crypto.createHash('sha256')
 for (const n of corpus.nodes) hash.update(n.key + '\0' + n.title + '\n')
 for (const p of corpus.paras) hash.update(p.rend + '\0' + p.num + '\0' + p.text + '\n')
 // and everything derived that goes into the db: the links, the commentary alignment, the names (they change without the
-// text: the deploy names the db by this hash, the clients version their api cache by it)
+// text: the clients version their api cache by this hash)
 for (const l of links) hash.update(`${l.fromBook},${l.fromIdx},${l.toBook},${l.toIdx},${l.kind},${l.source}\n`)
 for (const g of align.glosses) hash.update(`${g.kind},${g.src},${g.cBook},${g.cIdx},${g.cS},${g.cEIdx},${g.cE},${g.tBook},${g.tIdx},${g.tS},${g.tEIdx},${g.tE}\n`)
 for (const e of gazetteer.entities.values()) hash.update(`${e.slug},${e.type},${e.lemma},${e.meaning},${e.lat ?? ''},${e.lon ?? ''},${e.prec ?? ''}\n`)

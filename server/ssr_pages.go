@@ -255,7 +255,7 @@ func (a *App) dictPage(ctx context.Context, script, word string) page {
 	if err != nil || w == "" || strings.ContainsAny(w, "*?") {
 		return a.simplePage(script, script, reservedRoutes["dict"]+" | "+siteName, defaultDesc, "")
 	}
-	res, err := a.eng.Dictionary(ctx, w, nil, 100)
+	res, err := a.eng.DictSearch(ctx, w, nil, 100) // (as the api: the web app takes this answer)
 	if err != nil || res == nil || (len(res.Dpd) == 0 && len(res.Entries) == 0) {
 		return a.simplePage(script, script, conv(w)+" – "+reservedRoutes["dict"]+" | "+siteName, defaultDesc, "")
 	}

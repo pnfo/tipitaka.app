@@ -133,7 +133,7 @@ func (e *Engine) titlesWith(ctx context.Context, q string, filter []string, limi
 		// (pos is a byte offset into the string searched: the lower case title is longer than the folded one)
 		title, needle := n.fold, fq
 		if sensitive {
-			title, needle = strings.ToLower(n.Title), q
+			title, needle = n.lower, q
 		}
 		if joined {
 			title = strings.ReplaceAll(title, " ", "")

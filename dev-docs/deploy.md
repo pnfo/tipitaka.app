@@ -81,7 +81,7 @@ of `scripts/asc.mjs`.
 3. **iOS + macOS**: `scripts/build-apple.sh all --upload`, then `node scripts/asc-release.mjs <version> --notes <file>`
    (waits for the processed builds, creates the versions, What's New, submits; released when approved; `--manual`).
 
-* The text db is uploaded as `text-<content_hash>.db`; the content hash covers the text and everything derived that
-  goes into the db (links, the commentary alignment, the names, settings and mentions), so a new alignment or names
-  run makes a new db even when the text did not change (and the clients' API cache moves on with it).
+* The text db is uploaded as `text-<hash of the file>.db`, so any rebuilt db that differs is uploaded, also when only its
+  indexes changed. The clients' API cache moves on with the `content_hash` in it, which covers the text and everything
+  derived that goes into the db (links, the commentary alignment, the names, settings and mentions).
   `scripts/deploy.sh` always makes a fresh web build.

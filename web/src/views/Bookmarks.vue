@@ -11,9 +11,9 @@
         <button class="icon-btn" :aria-label="t('Remove')" @click="library.removeBookmark(b)"><IconTrash class="h-4 w-4" /></button>
       </li>
     </ul>
-    <div class="mb-2 flex items-center">
+    <div v-if="library.history.length" class="mb-2 flex items-center">
       <h2 class="flex-1 text-lg font-semibold">{{ t('History') }}</h2>
-      <button v-if="library.history.length" class="text-xs text-muted underline" @click="library.clearHistory()">{{ t('Clear') }}</button>
+      <button class="text-xs text-muted underline" @click="library.clearHistory()">{{ t('Clear') }}</button>
     </div>
     <ul class="divide-y divide-line">
       <li v-for="h in library.history" :key="h.key">

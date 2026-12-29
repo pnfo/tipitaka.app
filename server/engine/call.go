@@ -210,6 +210,9 @@ func (e *Engine) call(ctx context.Context, op string, p Params) (any, error) {
 		if fq.PageSize, err = num(p, "pageSize", 50); err != nil {
 			return nil, err
 		}
+		if fq.Groups, err = num(p, "groups", 0); err != nil {
+			return nil, err
+		}
 		if fq.PageSize <= 0 {
 			fq.PageSize = -1 // combos and groups only
 		}

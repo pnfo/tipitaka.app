@@ -52,6 +52,11 @@ shared/  pure TS used by build, web and tests: markup, tokenizer, normalisation,
   (`relaxed` says which), and `suggest`: queries one letter away. `dict`: the analysis of an inflected form (`inflected`),
   as a tap in a text gives, and `suggest`. `titles`: other spellings (sūtra, sutta, written apart); without titles the
   title search shows the full text results. It needs no tables of its own.
+* **Search speed** is the number of words and pages read (the droplet has one CPU and a cold disk; `sam*` is 20,000
+  words). `token_fold` covers all a search needs of a word and `para_tok` the paragraph of a hit, so neither reads its
+  table. One word: its forms are taken from the most frequent down until the 200 listed are certain, and only the form
+  shown gets its occurrences (`ftsWords`). `groups=N` lists the first N texts (`groupsTotal` = all). The web app aborts
+  a search that is not wanted any more; the server stops with it. Older dbs without these indexes work, slower.
 * **Full text search UI (v2 layout)**: the matched word forms (combinations) with frequencies, and for the selected
   form the texts (suttas/chapters: `fts` groups, section headings roll up) with hit counts, each expandable to its
   hits in context (`fts` with `group`). Search box: type switch text / titles / dictionary, font of the typed script.

@@ -59,6 +59,7 @@ type Node struct {
 	Rend     string `json:"rend,omitempty"`
 	Title    string `json:"title"`
 	fold     string
+	lower    string
 	Start    int    `json:"start"`
 	End      int    `json:"end"`
 	Depth    int    `json:"depth"`
@@ -180,6 +181,7 @@ func (e *Engine) load(ctx context.Context) error {
 			rows.Close()
 			return err
 		}
+		n.lower = strings.ToLower(n.Title)
 		if n.ID != len(e.nodes) {
 			rows.Close()
 			return fmt.Errorf("node ids are not dense at %d", n.ID)

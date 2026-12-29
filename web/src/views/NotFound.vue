@@ -6,7 +6,10 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+import { useHead } from '@unhead/vue'
 import { useScript } from '@/composables/script'
 import { t } from '@/i18n'
 const { script } = useScript()
+useHead({ title: computed(() => t('Page not found')) })
 </script>

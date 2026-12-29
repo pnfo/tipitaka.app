@@ -14,7 +14,8 @@ export class ApiError extends Error {
 }
 
 export interface DataSource {
-  call<T>(op: string, params: Params): Promise<T>
+  /** signal: the answer is not wanted any more (the server stops too); the apps answer anyway */
+  call<T>(op: string, params: Params, signal?: AbortSignal): Promise<T>
 }
 
 /** string params with sorted keys (must equal server/ssr.go cacheKey) */
@@ -31,13 +32,13 @@ export const cacheKey = (op: string, params: Params) => `${op}|${JSON.stringify(
 
 export class HttpSource implements DataSource {
   constructor(private base = import.meta.env.BASE_URL, private version = () => contentVersion(), private fetchImpl: typeof fetch = (...a) => fetch(...a)) {}
-  async call<T>(op: string, params: Params): Promise<T> {
+  async call<T>(op: string, params: Params, signal?: AbortSignal): Promise<T> {
     const qs = new URLSearchParams(normParams(params))
     const v = this.version()
     if (v) qs.set('v', v)
     let res: Response
     try {
-      res = await this.fetchImpl(`${this.base}api/${op}?${qs}`)
+      res = await this.fetchImpl(`${this.base}api/${op}?${qs}`, ...(signal ? [{ signal }] : []))
     } catch (e) {
       throw new ApiError((e as Error).message, 'network')
     }
@@ -130,15 +131,16 @@ export class Api {
   constructor(public source: DataSource, prefill: Record<string, unknown> = {}) {
     for (const [k, v] of Object.entries(prefill)) this.cache.set(k, v)
   }
-  call<T>(op: string, params: Params = {}): Promise<T> {
+  call<T>(op: string, params: Params = {}, signal?: AbortSignal): Promise<T> {
     const key = cacheKey(op, params)
     const hit = this.cache.get(key)
     if (hit !== undefined) return Promise.resolve(hit as T)
     let p = this.inflight.get(key)
     if (!p) {
-      p = this.source.call<T>(op, params).then(r => { if (!NO_CACHE.has(op)) this.cache.set(key, r); return r })
-        .finally(() => this.inflight.delete(key))
+      const forget = () => { if (this.inflight.get(key) === p) this.inflight.delete(key) }
+      p = this.source.call<T>(op, params, signal).then(r => { if (!NO_CACHE.has(op)) this.cache.set(key, r); return r }).finally(forget)
       this.inflight.set(key, p)
+      signal?.addEventListener('abort', forget) // asked for again: a new request
     }
     return p as Promise<T>
   }
@@ -155,8 +157,8 @@ export class Api {
   links = (key: string, from?: number, to?: number) => this.call<Link[]>('links', { key, from, to })
   glosses = (key: string, from?: number, to?: number) => this.call<Gloss[]>('glosses', { key, from, to })
   titles = (q: string, filter?: string[], limit?: number) => this.call<TitleHit[]>('titles', { q, filter: filter?.join(','), limit })
-  fts = (p: { q: string; exact?: boolean; phrase?: boolean; order?: boolean; distance?: number; filter?: string[]; combo?: number; group?: string; sortFreq?: boolean; page?: number; pageSize?: number; relax?: boolean }) =>
-    this.call<FtsResult>('fts', { ...p, filter: p.filter?.join(',') })
+  fts = (p: { q: string; exact?: boolean; phrase?: boolean; order?: boolean; distance?: number; filter?: string[]; combo?: number; group?: string; sortFreq?: boolean; page?: number; pageSize?: number; relax?: boolean; groups?: number }, signal?: AbortSignal) =>
+    this.call<FtsResult>('fts', { ...p, filter: p.filter?.join(',') }, signal)
   dicts = () => this.call<Dict[]>('dicts')
   dict = (w: string, dicts?: string[], limit?: number) => this.call<DictResult>('dict', { w, dicts: dicts?.join(','), limit })
   lookup = (w: string, dicts?: string[], limit?: number) => this.call<DictResult>('lookup', { w, dicts: dicts?.join(','), limit })

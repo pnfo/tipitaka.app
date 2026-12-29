@@ -73,7 +73,8 @@ const { keys: collFilter } = useCollectionFilter()
 const roman = computed(() => toRoman(q.value.trim()))
 watchDebounced(roman, async r => {
   if (r.length < 2) { titles.value = []; return }
-  try { titles.value = await api.titles(r, collFilter.value, 6) } catch { titles.value = [] }
+  const hits = await api.titles(r, collFilter.value, 6).catch(() => [])
+  if (r === roman.value) titles.value = hits // (else typed on: a slow answer does not replace a later one)
 }, { debounce: 200 })
 watch(q, () => { active.value = 0 })
 

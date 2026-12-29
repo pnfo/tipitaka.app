@@ -37,6 +37,8 @@ CREATE INDEX node_book ON node(book_id, para_start);
 CREATE TABLE para (
   id INTEGER PRIMARY KEY, book_id INTEGER NOT NULL, idx INTEGER NOT NULL, node_id INTEGER NOT NULL, rend TEXT NOT NULL,
   num TEXT NOT NULL, text TEXT NOT NULL, tok INTEGER NOT NULL);
+-- the paragraph of a search hit (engine bookParas) without reading the texts
+CREATE INDEX para_tok ON para(id, tok, node_id);
 CREATE TABLE para_link (
   from_book INTEGER NOT NULL, from_idx INTEGER NOT NULL, to_book INTEGER NOT NULL, to_idx INTEGER NOT NULL,
   kind TEXT NOT NULL, source TEXT NOT NULL, conf REAL NOT NULL);
@@ -53,9 +55,10 @@ CREATE TABLE gloss (
 CREATE INDEX gloss_c ON gloss(c_book, c_idx);
 CREATE INDEX gloss_t ON gloss(t_book, t_idx);
 -- fts tokens: w exact (lower case), fold = diacritics removed, rev = reverse(fold) for suffix queries.
--- Lookups go through fold/rev ranges; diacritic sensitive queries filter on w afterwards.
+-- Lookups go through fold/rev ranges; diacritic sensitive queries filter on w afterwards. token_fold has all a search
+-- needs of a word (sam* is 20,000 words: 344 pages read, 20,377 with a look into the table for each).
 CREATE TABLE token (id INTEGER PRIMARY KEY, w TEXT NOT NULL, fold TEXT NOT NULL, rev TEXT NOT NULL, freq INTEGER NOT NULL, books INTEGER NOT NULL);
-CREATE INDEX token_fold ON token(fold);
+CREATE INDEX token_fold ON token(fold, freq, w, books);
 CREATE INDEX token_rev ON token(rev);
 CREATE TABLE posting (token_id INTEGER NOT NULL, book_id INTEGER NOT NULL, offsets BLOB NOT NULL, PRIMARY KEY (token_id, book_id)) WITHOUT ROWID;
 -- v2 locations: file id + line (1 based, 0 = the file) -> key and para index (see build/legacy.ts)

@@ -27,24 +27,27 @@
         </div>
       </div>
 
-      <section v-if="res.dpd.length" class="mb-4">
-        <div class="section-title flex items-center gap-2">DPD <span class="font-normal normal-case tracking-normal">· Digital Pāḷi Dictionary</span></div>
-        <DpdHeadword v-for="h in shownDpd" :key="h.id" :h="h" :conv="conv" />
-        <button v-if="res.dpd.length > shownDpd.length" class="text-sm text-link underline" @click="dpdAll = true">{{ t('Show {0} more', res.dpd.length - shownDpd.length) }}</button>
-      </section>
-
-      <section v-if="res.entries.length" class="mb-4">
-        <div class="section-title">{{ t('Dictionaries') }}</div>
-        <div v-for="(e, i) in res.entries" :key="i" class="border-b border-line py-2 last:border-0" :class="{ 'dict-focus': isFocus(e) }"
-          :data-dict-code="e.dict" data-testid="dict-entry" @click="onMeaningClick">
-          <div class="mb-0.5 space-x-2">
-            <button type="button" class="chip hover:border-primary" :title="dictName(e.dict)" :aria-label="dictName(e.dict)" data-testid="dict-chip"
-              @click.stop="showDict($event, e.dict)">{{ dictShort(e.dict) }}</button>
-            <span class="pali font-medium">{{ conv(e.word) }}</span><sup v-if="e.hom" class="text-[0.625rem] text-muted">{{ e.hom }}</sup>
+      <!-- the dictionaries in the interface language, DPD, the other dictionaries -->
+      <template v-for="sec in sections" :key="sec.id">
+        <section v-if="sec.id === 'dpd'" class="mb-4" data-testid="dict-dpd-section">
+          <div class="section-title flex items-center gap-2">DPD <span class="font-normal normal-case tracking-normal">· Digital Pāḷi Dictionary</span></div>
+          <DpdHeadword v-for="h in shownDpd" :key="h.id" :h="h" :conv="conv" />
+          <button v-if="res.dpd.length > shownDpd.length" class="text-sm text-link underline" data-testid="dpd-more" @click="dpdAll = true">{{ t('Show {0} more', res.dpd.length - shownDpd.length) }}</button>
+        </section>
+        <section v-else class="mb-4" :data-testid="`dict-section-${sec.id}`">
+          <div class="section-title">{{ sec.title }}</div>
+          <div v-for="(e, i) in sec.entries" :key="i" class="border-b border-line py-2 last:border-0" :class="{ 'dict-focus': isFocus(e) }"
+            :data-dict-code="e.dict" data-testid="dict-entry" @click="onMeaningClick">
+            <div class="mb-0.5 space-x-2">
+              <button type="button" class="chip hover:border-primary" :title="dictName(e.dict)" :aria-label="dictName(e.dict)" data-testid="dict-chip"
+                @click.stop="showDict($event, e.dict)">{{ dictShort(e.dict) }}</button>
+              <span class="pali font-medium">{{ conv(e.word) }}</span><sup v-if="e.hom" class="text-[0.625rem] text-muted">{{ e.hom }}</sup>
+            </div>
+            <div class="meaning-html" :class="{ 'max-h-64 overflow-hidden': folded(e) }" v-html="clean(e.meaning)" />
+            <button v-if="folded(e)" class="mt-1 text-sm text-link underline" data-testid="dict-unfold" @click.stop="unfolded.push(e)">{{ t('More') }} …</button>
           </div>
-          <div class="meaning-html" v-html="clean(e.meaning)" />
-        </div>
-      </section>
+        </section>
+      </template>
 
       <section v-if="res.breakups.length" class="mb-4">
         <div class="section-title">{{ t('Breakup') }}</div>
@@ -71,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowReactive, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import IconSplit from '~icons/lucide/split'
 import IconBack from '~icons/lucide/arrow-left'
@@ -86,7 +89,7 @@ import { useScript } from '@/composables/script'
 import { cleanMeaning, followed, langName } from '@/composables/dict'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { t } from '@/i18n'
+import { t, uiLang } from '@/i18n'
 
 const props = defineProps<{ word: string; mode: 'lookup' | 'dict'; compact?: boolean }>()
 const api = useApi()
@@ -182,7 +185,29 @@ function onMeaningClick(ev: MouseEvent) {
 
 // the splits of the word and of its spellings that fold the same, once each
 const breakupLines = computed(() => [...new Set((res.value?.breakups ?? []).map(b => b.origin))])
-const shownDpd = computed(() => (dpdAll.value || !props.compact ? res.value?.dpd ?? [] : (res.value?.dpd ?? []).slice(0, 6)))
+// a reader whose language has dictionaries sees those first (the codes begin with the language: th-bhumibol); DPD is
+// in English. Only entries of the word itself: words that begin with it stay below.
+const sections = computed(() => {
+  const r = res.value
+  if (!r) return []
+  const own = uiLang.value === 'en' ? [] : r.entries.filter(e => e.dist === 0 && e.dict.startsWith(`${uiLang.value}-`))
+  const rest = own.length ? r.entries.filter(e => !own.includes(e)) : r.entries
+  return [
+    ...(own.length ? [{ id: 'own', title: langName(uiLang.value), entries: own }] : []),
+    ...(r.dpd.length ? [{ id: 'dpd', title: 'DPD', entries: [] }] : []),
+    ...(rest.length ? [{ id: 'rest', title: t('Dictionaries'), entries: rest }] : []),
+  ]
+})
+const DPD_SHOWN = 6
+const shownDpd = computed(() => {
+  const all = res.value?.dpd ?? []
+  // all on the page of a word, unless other dictionaries come after them for this reader
+  return dpdAll.value || (!props.compact && sections.value[0]?.id !== 'own') ? all : all.slice(0, DPD_SHOWN)
+})
+// very long entries (dhamma in the PTS dictionary: 58,000 characters) are folded: what comes after them is in reach
+const LONG = 3000
+const unfolded = shallowReactive<DictEntry[]>([])
+const folded = (e: DictEntry) => e.meaning.length > LONG && (res.value?.entries.length ?? 0) > 1 && !isFocus(e) && !unfolded.includes(e)
 const uniqueGrammar = computed(() => {
   const seen = new Set<string>()
   return (res.value?.grammar ?? []).filter(g => { const k = g.join('|'); if (seen.has(k)) return false; seen.add(k); return true }).slice(0, 8)
@@ -191,6 +216,7 @@ const uniqueGrammar = computed(() => {
 let gen = 0
 watch(() => [props.word, props.mode, settings.dicts.join(',')] as const, async ([w], old) => {
   dpdAll.value = false
+  unfolded.length = 0
   tip.value = null
   if (old && w !== old[0]) {
     // a new word tapped in the text (not a followed reference) starts a new history

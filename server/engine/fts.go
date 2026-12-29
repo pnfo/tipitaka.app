@@ -29,6 +29,7 @@ type FtsQuery struct {
 	Combo    int      `json:"combo"`    // -1 all combos
 	Group    string   `json:"group"`    // only the hits in this group (FtsGroup.Key)
 	SortFreq bool     `json:"sortFreq"` // groups by number of hits instead of tree order
+	Groups   int      `json:"groups"`   // at most this many groups in the answer (0: maxGroups); GroupsTotal counts them all
 	Page     int      `json:"page"`
 	PageSize int      `json:"pageSize"`
 	Relax    bool     `json:"relax"` // a query without results: wider readings of it, or suggestions (relax.go)
@@ -74,6 +75,7 @@ type FtsResult struct {
 	Groups   []FtsGroup `json:"groups"`
 	// more than maxGroups texts matched: only the first ones are listed
 	GroupsTruncated bool  `json:"groupsTruncated"`
+	GroupsTotal     int   `json:"groupsTotal"`
 	Truncated       bool  `json:"truncated"` // limits were hit, results are incomplete
 	Tokens          []int `json:"tokens"`    // number of matching words per term
 	// Relax: how the query was widened to find something (first: only its first words, marks: without diacritics, near:
@@ -97,9 +99,10 @@ func (e *ErrTooBroad) Error() string {
 }
 
 type tokenInfo struct {
-	id   int
-	w    string
-	freq int
+	id    int
+	w     string
+	freq  int
+	books int
 }
 
 // glob converts a user pattern to an sqlite GLOB pattern (only * and ? are special, [ ] are dropped).
@@ -148,7 +151,7 @@ func (e *Engine) matchTokens(ctx context.Context, term string, exact bool) ([]to
 		where += " AND w GLOB ?"
 		args = append(args, t)
 	}
-	q := "SELECT id, w, freq FROM token WHERE " + where + " ORDER BY freq DESC LIMIT " + strconv.Itoa(maxTokensPerTerm+1)
+	q := "SELECT id, w, freq, books FROM token WHERE " + where + " ORDER BY freq DESC, id LIMIT " + strconv.Itoa(maxTokensPerTerm+1)
 	rows, err := e.text.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, false, err
@@ -157,7 +160,7 @@ func (e *Engine) matchTokens(ctx context.Context, term string, exact bool) ([]to
 	var out []tokenInfo
 	for rows.Next() {
 		var ti tokenInfo
-		if err := rows.Scan(&ti.id, &ti.w, &ti.freq); err != nil {
+		if err := rows.Scan(&ti.id, &ti.w, &ti.freq, &ti.books); err != nil {
 			return nil, false, err
 		}
 		out = append(out, ti)
@@ -323,8 +326,12 @@ func (e *Engine) ftsBaseOf(ctx context.Context, q FtsQuery) (*ftsBase, error) {
 }
 
 type ftsBase struct {
-	combos    []Combo
-	matches   [][]ftsMatch // per combo, in book order
+	combos  []Combo
+	matches [][]ftsMatch // per combo, in book order
+	// one term: the word of each combo; its matches are read when they are asked for (matchesOf)
+	words     []tokenInfo
+	allowed   map[int]bool
+	mu        sync.Mutex
 	truncated bool
 	tokens    []int
 }
@@ -371,6 +378,9 @@ func (e *Engine) ftsCompute(ctx context.Context, q FtsQuery) (*ftsBase, error) {
 			}
 		}
 	}
+	if nt == 1 {
+		return base, e.ftsWords(ctx, base, terms[0], allowed)
+	}
 	// load the rarest term first and restrict the other terms to its books
 	order := make([]int, nt)
 	for i := range order {
@@ -386,15 +396,23 @@ func (e *Engine) ftsCompute(ctx context.Context, q FtsQuery) (*ftsBase, error) {
 	sort.Slice(order, func(a, b int) bool { return freq(order[a]) < freq(order[b]) })
 	occs := make([]map[int][]occ, nt)
 	for k, ti := range order {
-		if total := freq(ti); total > maxOccurrences*4 && nt > 1 {
+		if total := freq(ti); total > maxOccurrences*4 {
 			return nil, &ErrTooBroad{q.Terms[ti]}
 		}
-		m, err := e.postings(ctx, terms[ti], allowed)
-		if err != nil {
-			return nil, err
+		var m map[int][]occ
+		for _, tj := range order[:k] { // the same word again (pabbajitā vā gahaṭṭhā vā)
+			if q.Terms[tj] == q.Terms[ti] {
+				m = occs[tj]
+			}
+		}
+		if m == nil {
+			var err error
+			if m, err = e.postings(ctx, terms[ti], allowed); err != nil {
+				return nil, err
+			}
 		}
 		occs[ti] = m
-		if k == 0 && nt > 1 {
+		if k == 0 {
 			allowed = map[int]bool{}
 			for b := range m {
 				allowed[b] = true
@@ -538,6 +556,124 @@ func (e *Engine) ftsCompute(ctx context.Context, q FtsQuery) (*ftsBase, error) {
 	return base, nil
 }
 
+// ftsWords: the search of one term. Its combos are its words, whose frequencies the db has: only the occurrences of the
+// words shown are read (samā* is 9,000 words, a page shows one). With a filter the frequency in the allowed books is
+// counted, from the most frequent word on: when the last of maxCombos words is as frequent as the next word is in all
+// the books, no later word can be among them.
+func (e *Engine) ftsWords(ctx context.Context, base *ftsBase, toks []tokenInfo, allowed map[int]bool) error {
+	base.combos, base.allowed = []Combo{}, allowed
+	const chunk = maxCombos
+	more := false
+	for s := 0; s < len(toks); s += chunk {
+		if len(base.words) >= maxCombos && base.words[maxCombos-1].freq >= toks[s].freq {
+			more = true
+			break
+		}
+		part := toks[s:min(s+chunk, len(toks))]
+		if allowed != nil {
+			var err error
+			if part, err = e.countIn(ctx, part, allowed); err != nil {
+				return err
+			}
+		}
+		base.words = append(base.words, part...)
+		sort.SliceStable(base.words, func(a, b int) bool { return base.words[a].freq > base.words[b].freq })
+	}
+	if len(base.words) > maxCombos {
+		base.words, more = base.words[:maxCombos:maxCombos], true
+	}
+	base.truncated = base.truncated || more
+	for i, w := range base.words {
+		base.combos = append(base.combos, Combo{ID: i, Words: []string{w.w}, Freq: w.freq, Books: w.books})
+	}
+	base.matches = make([][]ftsMatch, len(base.combos))
+	return nil
+}
+
+// countIn: the tokens that occur in the allowed books, with their frequency and number of books there
+func (e *Engine) countIn(ctx context.Context, toks []tokenInfo, allowed map[int]bool) ([]tokenInfo, error) {
+	args := make([]any, len(toks))
+	at := make(map[int]int, len(toks))
+	out := append([]tokenInfo(nil), toks...)
+	for i, t := range toks {
+		args[i], at[t.id] = t.id, i
+		out[i].freq, out[i].books = 0, 0
+	}
+	rows, err := e.text.QueryContext(ctx, "SELECT token_id, book_id, offsets FROM posting WHERE token_id IN ("+placeholders(len(args))+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid, book int
+		var blob sql.RawBytes
+		if err := rows.Scan(&tid, &book, &blob); err != nil {
+			return nil, err
+		}
+		if !allowed[book] {
+			continue
+		}
+		t := &out[at[tid]]
+		t.books++
+		for _, x := range blob { // the last byte of each offset (decodeOffsets)
+			if x&0x80 == 0 {
+				t.freq++
+			}
+		}
+	}
+	kept := out[:0]
+	for _, t := range out {
+		if t.freq > 0 {
+			kept = append(kept, t)
+		}
+	}
+	return kept, rows.Err()
+}
+
+// matchesOf: the matches of a combo (< 0: of every combo, all then are in base.matches)
+func (e *Engine) matchesOf(ctx context.Context, base *ftsBase, combo int) error {
+	if base.words == nil {
+		return nil
+	}
+	base.mu.Lock()
+	defer base.mu.Unlock()
+	var toks []tokenInfo
+	var at []int
+	for i, w := range base.words {
+		if base.matches[i] == nil && (combo < 0 || combo == i) {
+			toks, at = append(toks, w), append(at, i)
+		}
+	}
+	if len(toks) == 0 {
+		return nil
+	}
+	occs, err := e.postings(ctx, toks, base.allowed)
+	if err != nil {
+		return err
+	}
+	books := make([]int, 0, len(occs))
+	for b := range occs {
+		books = append(books, b)
+	}
+	sort.Ints(books)
+	got := make([][]ftsMatch, len(toks))
+	for i, t := range toks {
+		got[i] = make([]ftsMatch, 0, t.freq)
+	}
+	for _, b := range books {
+		l := occs[b]
+		offs := make([]int32, len(l)) // one array for the book: a match is a slice of it
+		for i, o := range l {
+			offs[i] = o.off
+			got[o.tok] = append(got[o.tok], ftsMatch{book: b, offs: offs[i : i+1 : i+1]})
+		}
+	}
+	for i, m := range got {
+		base.matches[at[i]] = m
+	}
+	return nil
+}
+
 const maxGroups = 2000
 
 func (e *Engine) ftsPage(ctx context.Context, base *ftsBase, q FtsQuery) (*FtsResult, error) {
@@ -549,7 +685,16 @@ func (e *Engine) ftsPage(ctx context.Context, base *ftsBase, q FtsQuery) (*FtsRe
 		tok   int32
 		group int
 	}
-	var sel []ref
+	if err := e.matchesOf(ctx, base, q.Combo); err != nil {
+		return nil, err
+	}
+	n := 0
+	for ci := range base.matches {
+		if q.Combo < 0 || q.Combo == ci {
+			n += len(base.matches[ci])
+		}
+	}
+	sel := make([]ref, 0, n)
 	for ci := range base.matches {
 		if q.Combo >= 0 && q.Combo != ci {
 			continue
@@ -591,6 +736,10 @@ func (e *Engine) ftsPage(ctx context.Context, base *ftsBase, q FtsQuery) (*FtsRe
 	}
 	if q.SortFreq {
 		sort.SliceStable(res.Groups, func(a, b int) bool { return res.Groups[a].Count > res.Groups[b].Count })
+	}
+	res.GroupsTotal = len(res.Groups)
+	if q.Groups > 0 && len(res.Groups) > q.Groups && q.Groups < maxGroups {
+		res.Groups = res.Groups[:q.Groups] // (the page asks for more)
 	}
 	if len(res.Groups) > maxGroups {
 		res.Groups = res.Groups[:maxGroups]

@@ -105,7 +105,7 @@ const submit = () => { const r = toRoman(input.value.trim()); if (r) input.value
 watchDebounced(input, v => {
   const words = toRoman(v.trim()).split(/\s+/).filter(Boolean)
   if (!words.length || words.every(w => w.replace(/[*?]/g, '').length >= 3)) go(true)
-}, { debounce: 500 })
+}, { debounce: 350 })
 
 // ---------------- titles ----------------
 const titleHits = ref<TitleHit[]>([])

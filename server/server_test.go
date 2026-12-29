@@ -117,6 +117,17 @@ func TestSSR(t *testing.T) {
 	}
 }
 
+// a dictionary page has the answer of the api (an inflected form: with its analysis)
+func TestSSRDict(t *testing.T) {
+	h := testApp(t).Handler()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/latn/dict/dhammassa", nil))
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, `"grammar":[[`) || !strings.Contains(body, "<h2>Digital Pāḷi Dictionary</h2>") {
+		t.Fatalf("%d, no analysis of dhammassa", rec.Code)
+	}
+}
+
 func TestLegacyRedirect(t *testing.T) {
 	h := testApp(t).Handler()
 	for from, to := range map[string]string{"/index.html": "/", "/misc/convert/index.html": "/latn/convert"} {
