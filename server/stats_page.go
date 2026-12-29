@@ -222,6 +222,7 @@ func (s *stats) handlePage(w http.ResponseWriter, r *http.Request) {
 		{"Pages opened", "page:", "views of the app's pages (texts: every text opened)"},
 		{"Searches", "search:", "searches made (the last query of each)"},
 		{"Done with the texts", "act:", "commentary read, bookmarks ... (since the end of 2026)"},
+		{"AI agents", "mcp:", "tools used through /mcp"},
 		{"Features (server requests)", "api:", "what the visitors' app asked the server for (repeats come from its cache); node info, contents tree, commentary links and glosses are also asked for by every text opened"},
 		{"Scripts", "script:", "the script of each visitor of a day, summed"},
 		{"Interface languages", "lang:", "the language of each visitor of a day, summed"},

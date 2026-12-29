@@ -152,6 +152,7 @@ func (s *stats) count(next http.Handler) http.Handler {
 		}
 		path := r.URL.Path
 		switch {
+		case path == "/mcp": // AI agents, counted by tool (mcp.go)
 		case strings.HasPrefix(path, "/api/"):
 			s.add("crawler", "api", "", 1)
 		case strings.Contains(path, "sitemap") || path == "/robots.txt":

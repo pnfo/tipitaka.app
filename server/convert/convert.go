@@ -5,6 +5,7 @@ package convert
 
 import (
 	"fmt"
+	"strings"
 
 	paliconverter "github.com/pnfo/pali-converter"
 )
@@ -41,4 +42,9 @@ func MustConvert(text, script string) string {
 		return text
 	}
 	return out
+}
+
+// ToRoman converts typed Pali of any script to lower case Roman, as the web app does (composables/script.ts toRoman).
+func ToRoman(text string) string {
+	return strings.NewReplacer("ē", "e", "ō", "o").Replace(strings.ToLower(paliconverter.ConvertMixed(text, paliconverter.Latn)))
 }

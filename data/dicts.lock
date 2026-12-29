@@ -19,14 +19,6 @@
     "desc": "PTSPED page: list of books consulted and abbreviations",
     "sha256": "b0ae0ae2d1c5659928ecac5242f3176b92faa412d1d41df51966b3b55b1ea202"
   },
-  "cpd": {
-    "repo": "digitalpalidictionary/other-dictionaries",
-    "commit": "52a178f81bddb72ca48f6ca396fa0c39f095673d",
-    "path": "dictionaries/cpd/cpd.tar.zst",
-    "desc": "Critical Pāli Dictionary, scraped from cpd.uni-koeln.de and cleaned by the DPD project",
-    "sha256": "1d5c65e813aa9ca419d3accd16e72d6f698b0a04a0419ddfc00fb86b989e8862",
-    "withdrawn": "removed from other-dictionaries (history rewritten) by 2026-12-17"
-  },
   "nyanatiloka": {
     "repo": "digitalpalidictionary/other-dictionaries",
     "commit": "035ef98c1347112184f6e8a1ceac1be3e01e2547",

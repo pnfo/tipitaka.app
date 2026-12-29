@@ -1,4 +1,4 @@
-<!-- version: 2 -->
+<!-- version: 3 -->
 <!-- Translators: keep the {#id} after each heading, the :icon: names and the /links unchanged (web/help.ts). -->
 
 ## Getting started {#start}
@@ -99,6 +99,16 @@ In :settings: **More settings** › **Tabs**:
 ## Apps and offline use {#apps}
 
 The same app is in Google Play, the App Store, the Microsoft Store and the Mac App Store (links on the [home page](/) of the website). The apps work without an internet connection.
+
+## AI assistants {#agents}
+
+AI assistants that can use MCP servers (Claude, ChatGPT and others) can search and read the texts here, look up what the commentaries say about a passage, and use the dictionaries. The address to add is:
+
+`https://tipitaka.app/mcp`
+
+In the settings of the assistant, look for **Connectors** or **MCP servers** and add this address as a custom one. No account or key is needed.
+
+The texts are in Pāḷi: a translation is made by the assistant and can be wrong. Open the links it gives and check the passage here.
 
 ## Coming from the previous version {#v2}
 

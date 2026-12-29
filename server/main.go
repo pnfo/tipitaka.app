@@ -176,6 +176,10 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", a.handleHealth)
 	mux.HandleFunc("GET /api/{op}", a.handleAPI)
 	mux.HandleFunc("POST /api/{op}", a.handleAPI)
+	agents := a.newMCP()
+	for _, m := range []string{"GET", "POST", "DELETE", "OPTIONS"} { // (without a method it conflicts with GET /)
+		mux.Handle(m+" /mcp", agents)
+	}
 	a.stats.routes(mux) // /api/country, /api/beacon, /stats (stats.go)
 	mux.HandleFunc("GET /robots.txt", a.handleRobots)
 	mux.HandleFunc("GET /sitemap.xml", a.handleSitemapIndex)

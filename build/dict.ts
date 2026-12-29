@@ -49,7 +49,7 @@ export const DICTS: DictInfo[] = [
     origin: 'ancient-buddhist-texts.net, CC BY-SA 4.0', importer: importDppn },
   { code: 'en-vri', lang: 'en', name: 'VRI English', short: 'VR', desc: 'Pāḷi-English glossary of the Vipassana Research Institute', origin: 'CST4 software (VRI)' },
   { code: 'en-critical', lang: 'en', name: 'Critical PD', short: 'CR', desc: 'A Critical Pāli Dictionary (a - kāreti)',
-    origin: 'cpd.uni-koeln.de, as collected by the Digital Pāḷi Dictionary project', importer: importCpd },
+    origin: 'cpd.uni-koeln.de (2019)', importer: importCpd },
   { code: 'my-u-hoke-sein', lang: 'my', name: 'U Hoke Sein', short: 'HS', desc: 'Pāḷi-Myanmar Dictionary by U Hoke Sein', origin: 'PCED (Alobha)', importer: myanmarImporter('my-u-hoke-sein') },
   { code: 'my-23-vol', lang: 'my', name: 'Abhidhāna', short: 'AB', desc: 'Tipiṭaka Pāḷi-Myanmar Dictionary (Tipiṭaka Pāḷi-Myanmar Abhidhān, 25 volumes)',
     origin: 'github.com/winmetta/pali-myanmar-dictionaries: the typed text, and OCR of the books by github.com/bthar-mx/tipitaka-abhidhana (CC BY-SA 4.0), not proofread, marked OCR',

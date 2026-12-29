@@ -62,3 +62,11 @@ func TestConcurrentAndSpeed(t *testing.T) {
 		t.Fatal("unknown script")
 	}
 }
+
+func TestToRoman(t *testing.T) {
+	for in, want := range map[string]string{"Dhammo": "dhammo", "ธมฺม": "dhamma", "धम्म": "dhamma", "ධම්ම": "dhamma", "mēttā": "mettā"} {
+		if got := ToRoman(in); got != want {
+			t.Errorf("%s: %q", in, got)
+		}
+	}
+}

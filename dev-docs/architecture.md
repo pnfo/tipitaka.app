@@ -10,6 +10,7 @@ db/text.db  book, node (tree), para (Roman markup), para_link, token/posting (ft
         │
 server/engine (Go)  tree · text · links · titles · fts · dict/DPD lookup · legacy · names   — JSON in, JSON out (Call / QueryJSON)
   ├── server/       website + desktop app: GET /api/<op>, SSR, sitemaps, robots, v2 link redirects, static web/dist
+  │                 /mcp: the same for AI agents (mcp.md)
   └── server/mobile gomobile bind → Android AAR / iOS xcframework (the apps run the same engine next to the dbs)
 web/  Vue 3 + TypeScript + Pinia + vue-router + Tailwind 3.4 (+ @pnfo/pali-converter, DOMPurify, unhead)
 shared/  pure TS used by build, web and tests: markup, tokenizer, normalisation, scripts

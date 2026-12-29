@@ -75,12 +75,13 @@ type guardStats struct {
 
 type guard struct {
 	ssr, api *slots
+	mcp      *slots // tools of AI agents (mcp.go)
 	stats    guardStats
 	started  time.Time
 }
 
 func newGuard() *guard {
-	return &guard{ssr: newSlots(ssrSlots), api: newSlots(apiSlots), started: time.Now()}
+	return &guard{ssr: newSlots(ssrSlots), api: newSlots(apiSlots), mcp: newSlots(mcpSlots), started: time.Now()}
 }
 
 // snapshot for /api/health

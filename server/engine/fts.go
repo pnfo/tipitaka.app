@@ -630,26 +630,43 @@ func (e *Engine) countIn(ctx context.Context, toks []tokenInfo, allowed map[int]
 	return kept, rows.Err()
 }
 
-// matchesOf: the matches of a combo (< 0: of every combo, all then are in base.matches)
-func (e *Engine) matchesOf(ctx context.Context, base *ftsBase, combo int) error {
+// matchesOf: the matches by combo, with those of this combo (< 0: of every combo). The matches of one word are kept
+// with the search; those of all its forms are not (*a*: 2 million, 200 MB for as long as the search is in the cache),
+// and only the most frequent forms with maxOccurrences together are read: cut is true when there are more.
+func (e *Engine) matchesOf(ctx context.Context, base *ftsBase, combo int) (matches [][]ftsMatch, cut bool, err error) {
 	if base.words == nil {
-		return nil
+		return base.matches, false, nil
 	}
-	base.mu.Lock()
-	defer base.mu.Unlock()
-	var toks []tokenInfo
-	var at []int
-	for i, w := range base.words {
-		if base.matches[i] == nil && (combo < 0 || combo == i) {
-			toks, at = append(toks, w), append(at, i)
+	if combo >= 0 {
+		base.mu.Lock()
+		defer base.mu.Unlock()
+		if combo >= len(base.words) || base.matches[combo] != nil {
+			return base.matches, false, nil
 		}
+		m, err := e.wordMatches(ctx, base.words[combo:combo+1], base.allowed)
+		if err != nil {
+			return nil, false, err
+		}
+		base.matches[combo] = m[0]
+		return base.matches, false, nil
 	}
-	if len(toks) == 0 {
-		return nil
+	n, sum := 0, 0
+	for n < len(base.words) && (n == 0 || sum+base.words[n].freq <= maxOccurrences) {
+		sum += base.words[n].freq
+		n++
 	}
-	occs, err := e.postings(ctx, toks, base.allowed)
+	if n == 0 {
+		return nil, false, nil
+	}
+	matches, err = e.wordMatches(ctx, base.words[:n], base.allowed)
+	return matches, n < len(base.words), err
+}
+
+// wordMatches: the matches of each of these words, in book order
+func (e *Engine) wordMatches(ctx context.Context, toks []tokenInfo, allowed map[int]bool) ([][]ftsMatch, error) {
+	occs, err := e.postings(ctx, toks, allowed)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	books := make([]int, 0, len(occs))
 	for b := range occs {
@@ -668,10 +685,7 @@ func (e *Engine) matchesOf(ctx context.Context, base *ftsBase, combo int) error 
 			got[o.tok] = append(got[o.tok], ftsMatch{book: b, offs: offs[i : i+1 : i+1]})
 		}
 	}
-	for i, m := range got {
-		base.matches[at[i]] = m
-	}
-	return nil
+	return got, nil
 }
 
 const maxGroups = 2000
@@ -685,22 +699,24 @@ func (e *Engine) ftsPage(ctx context.Context, base *ftsBase, q FtsQuery) (*FtsRe
 		tok   int32
 		group int
 	}
-	if err := e.matchesOf(ctx, base, q.Combo); err != nil {
+	matches, cut, err := e.matchesOf(ctx, base, q.Combo)
+	if err != nil {
 		return nil, err
 	}
+	res.Truncated = res.Truncated || cut
 	n := 0
-	for ci := range base.matches {
+	for ci := range matches {
 		if q.Combo < 0 || q.Combo == ci {
-			n += len(base.matches[ci])
+			n += len(matches[ci])
 		}
 	}
 	sel := make([]ref, 0, n)
-	for ci := range base.matches {
+	for ci := range matches {
 		if q.Combo >= 0 && q.Combo != ci {
 			continue
 		}
-		for k := range base.matches[ci] {
-			sel = append(sel, ref{combo: ci, m: &base.matches[ci][k]})
+		for k := range matches[ci] {
+			sel = append(sel, ref{combo: ci, m: &matches[ci][k]})
 		}
 	}
 	// tree order: books are numbered in tree order, then position

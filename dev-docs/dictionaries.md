@@ -12,7 +12,7 @@ the `data/dicts/sinhala` submodule. The daily sync workflow moves the pins (`--d
 |---|---|---|---|
 | en-dppn | Malalasekera, *Dictionary of Pāli Proper Names*, revised by Ānandajoti Bhikkhu (2025), `DPPN.json` of ancient-buddhist-texts.net | `dppn.ts` | CC BY-SA 4.0 |
 | en-pts | Rhys Davids & Stede, *PTS Pali-English Dictionary*, edition of Ānandajoti Bhikkhu (2025), `PTSPED.json`, with the bold of the v2 copy (DPR / DSAL) | `pts.ts` | © PTS, CC BY-NC 3.0 |
-| en-critical | *A Critical Pāli Dictionary* (a – kāreti), cpd.uni-koeln.de as scraped by DPD (`other-dictionaries`) | `cpd.ts` | not stated; free to search |
+| en-critical | *A Critical Pāli Dictionary* (a – kāreti), our copy of cpd.uni-koeln.de (2019), `server-data/dicts/en-critical.db`; headwords corrected in `data/dict-fixes/en-critical-words.tsv` | `cpd.ts` | not stated; free to search |
 | en-nyanatiloka | Nyanatiloka, *Buddhist Dictionary*, as collected by DPD (1,406 entries; v2 had 893) | `nyanatiloka.ts` | © BPS, not stated |
 | en-ncped | *New Concise Pali-English Dictionary* (SuttaCentral `sc-data`); replaces en-buddhadatta (settings are migrated) | `ncped.ts` | not stated |
 | si-buddhadatta, si-sumangala | github.com/pnfo/pali-sinhala-dictionary (submodule) | `sinhala.ts` | — |
