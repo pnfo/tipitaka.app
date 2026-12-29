@@ -24,11 +24,12 @@
     "commit": "52a178f81bddb72ca48f6ca396fa0c39f095673d",
     "path": "dictionaries/cpd/cpd.tar.zst",
     "desc": "Critical Pāli Dictionary, scraped from cpd.uni-koeln.de and cleaned by the DPD project",
-    "sha256": "1d5c65e813aa9ca419d3accd16e72d6f698b0a04a0419ddfc00fb86b989e8862"
+    "sha256": "1d5c65e813aa9ca419d3accd16e72d6f698b0a04a0419ddfc00fb86b989e8862",
+    "withdrawn": "removed from other-dictionaries (history rewritten) by 2026-12-17"
   },
   "nyanatiloka": {
     "repo": "digitalpalidictionary/other-dictionaries",
-    "commit": "52a178f81bddb72ca48f6ca396fa0c39f095673d",
+    "commit": "035ef98c1347112184f6e8a1ceac1be3e01e2547",
     "path": "dictionaries/nyanatiloka/nyanatiloka.tar.zst",
     "desc": "Buddhist Dictionary, Ven. Nyanatiloka (© BPS), as collected by the DPD project",
     "sha256": "f5bd2ec8761730ee8cc7d3ff0240129f9d7c4230cb2a88569aba03ef4699baf3"

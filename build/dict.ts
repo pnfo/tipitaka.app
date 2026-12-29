@@ -137,7 +137,7 @@ export function buildDictDb(out: string, src: DictSources, log = (m: string) => 
     const insEntry = db.prepare('INSERT INTO entry (dict_id, word, fold, hom, meaning, alias_of) VALUES (?, ?, ?, ?, ?, ?)')
     const insAbbrev = db.prepare('INSERT OR REPLACE INTO dict_abbrev VALUES (?, ?, ?)')
     const ctx: ImportCtx = {
-      dictDir: src.dictDir ?? '', cacheDir: src.cacheDir ?? '', dataDir: src.dataDir ?? '', dpd: src.dpd, log,
+      dictDir: src.dictDir ?? '', cacheDir: src.cacheDir ?? '', dataDir: src.dataDir ?? '', dpd: src.dpd, log, fixture: !!src.words,
       text: src.textDb ? readTextIndex(src.textDb) : undefined,
       report: (name, lines) => {
         if (!src.cacheDir) return

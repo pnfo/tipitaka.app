@@ -19,6 +19,9 @@ export interface DictSource {
   /** a github release asset of repo */
   release?: string; asset?: string
   sha256?: string
+  /** not published any more (since when, why): a copy in the cache is used, without one the source is left out (build:dict
+   *  then fails, only the fixture is built without it) */
+  withdrawn?: string
   desc: string
 }
 export type DictLock = Record<string, DictSource>
@@ -61,6 +64,12 @@ export function syncDicts(lockFile: string, cacheDir: string, latest: boolean, o
   const lock = readDictLock(lockFile)
   let changed = false
   for (const [name, s] of Object.entries(lock)) {
+    if (s.withdrawn) {
+      const f = sourceFile(cacheDir, name, s)
+      if (fs.existsSync(f) && sha256(f) !== s.sha256) throw new Error(`${name}: ${f} is not the pinned file`)
+      console.log(fs.existsSync(f) ? `${name} present (withdrawn: ${s.withdrawn})` : `WARNING ${name} left out, withdrawn: ${s.withdrawn}`)
+      continue
+    }
     let prev: string | undefined // the pinned commit (release) while the head (latest release) is tried
     const pin = s.release ? 'release' : 'commit'
     if (latest && s.repo) {

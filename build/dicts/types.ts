@@ -20,6 +20,8 @@ export interface ImportResult {
 import type { TextIndex } from './text-index'
 
 export interface ImportCtx {
+  /** a small test db (e2e/fixtures) */
+  fixture?: boolean
   /** server-data/dicts: the v2 dictionaries */
   dictDir: string
   /** .cache/dicts: the sources of data/dicts.lock (npm run upstream -- --dicts) */

@@ -116,6 +116,18 @@ test.describe('dictionary', () => {
     await expect(more).toHaveCount(n - 1)
   })
 
+  test('a text opened right after typing keeps its paragraph', async ({ page }) => {
+    await page.goto('/latn/dict/ambaṭṭha')
+    const ref = page.locator('[data-testid=dict-entry][data-dict-code=en-dppn] a[data-ref="dn-1-3#369"]').first()
+    await expect(ref).toBeVisible()
+    // typed, and the link followed before the search as you type begins
+    await page.locator('main input').first().fill('ambaṭṭhassa')
+    await ref.evaluate(el => (el as HTMLElement).click())
+    await expect(page.getByTestId('reader')).toBeVisible()
+    await page.waitForTimeout(700)
+    expect(page.url()).toMatch(/\/latn\/dn-1-3#p369$/)
+  })
+
   test('unknown words', async ({ page }) => {
     await page.goto('/latn/dict/xqzzv')
     await expect(page.getByTestId('dict-empty')).toBeVisible()

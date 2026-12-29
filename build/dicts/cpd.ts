@@ -27,7 +27,11 @@ export function cpdHtml(html: string): string {
 
 export function importCpd(ctx: ImportCtx): ImportResult {
   const f = path.join(ctx.cacheDir, 'cpd', 'cpd_clean.db')
-  if (!fs.existsSync(f)) throw new Error(`${f} missing: run npm run upstream -- --dicts-only`)
+  if (!fs.existsSync(f)) {
+    // withdrawn by its publisher (data/dicts.lock): CI builds its fixture without it, a full build needs the kept copy
+    if (ctx.fixture) { ctx.log(`WARNING ${f} missing: the fixture has no CPD`); return { rows: [] } }
+    throw new Error(`${f} missing: not published any more (data/dicts.lock), copy .cache/dicts/cpd from another machine`)
+  }
   const db = new Database(f, { readonly: true })
   const rows = (db.prepare("SELECT headword, html FROM entries WHERE html != '' ORDER BY id").all() as { headword: string; html: string }[])
     .map((r): DictRow => {

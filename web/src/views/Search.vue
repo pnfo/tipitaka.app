@@ -92,6 +92,7 @@ const intro = computed(() => ({
 })[route.name as 'search' | 'titles' | 'dict'] ?? { text: '', examples: [] })
 
 function go(replace: boolean) {
+  if (!modes.value.some(m => m.name === route.name)) return // (a text was opened before the typed search began)
   const r = toRoman(input.value.trim())
   if (r === q.value) return
   const query = route.name === 'search' ? { ...route.query, combo: undefined } : {}
