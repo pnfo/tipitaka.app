@@ -40,7 +40,11 @@
           </RouterLink>
         </li>
       </ul>
-      <p v-else-if="q && !loading" class="text-center text-muted">{{ t('No results') }}</p>
+      <!-- most title searches without titles are words of the texts -->
+      <div v-else-if="q && noTitles === q" data-testid="titles-in-texts">
+        <p class="mb-3 text-sm text-muted">{{ t('No title has these words. In the texts:') }}</p>
+        <FtsResults :q="q" kind="titles" />
+      </div>
     </template>
 
     <!-- dictionary -->
@@ -63,6 +67,7 @@ import { useCollectionFilter } from '@/composables/filters'
 import { useApi } from '@/data/api'
 import type { TitleHit } from '@/data/types'
 import { convertTo, detectScript, toRoman, useScript } from '@/composables/script'
+import { countResult } from '@/composables/stats'
 import { t } from '@/i18n'
 
 const route = useRoute(), router = useRouter()
@@ -104,10 +109,16 @@ watchDebounced(input, v => {
 
 // ---------------- titles ----------------
 const titleHits = ref<TitleHit[]>([])
-const loading = ref(false)
+const noTitles = ref('') // the query that has no titles
+let gen = 0
 watch([() => route.name, q, collFilter], async () => {
+  const my = ++gen
   if (route.name !== 'titles' || !q.value) { titleHits.value = []; return }
-  loading.value = true
-  try { titleHits.value = await api.titles(q.value, collFilter.value, 200) } finally { loading.value = false }
+  const query = q.value
+  const hits = await api.titles(query, collFilter.value, 200).catch(() => null)
+  if (my !== gen) return
+  titleHits.value = hits ?? []
+  noTitles.value = hits?.length ? '' : query // (failed: the texts have their own error message)
+  if (hits?.length) countResult('titles', query, 'ok')
 }, { immediate: true })
 </script>

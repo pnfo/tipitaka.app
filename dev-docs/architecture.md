@@ -47,6 +47,11 @@ shared/  pure TS used by build, web and tests: markup, tokenizer, normalisation,
   column; linked columns scroll together through `para_link`: CST commentary paragraphs carry the paragraph number
   of the text they explain (`build/links.ts`), plus optional manual/AI alignment files (`data/alignments/*.tsv`,
   see `dev-docs/alignments.md`).
+* **No search ends on "no results"** if something close is there (`server/engine/relax.go`; a quarter of the searches of
+  Oct - Dec 2026 found nothing). `fts` with `relax=1`: without diacritics, then the words of a phrase near each other
+  (`relaxed` says which), and `suggest`: queries one letter away. `dict`: the analysis of an inflected form (`inflected`),
+  as a tap in a text gives, and `suggest`. `titles`: other spellings (sūtra, sutta, written apart); without titles the
+  title search shows the full text results. It needs no tables of its own.
 * **Full text search UI (v2 layout)**: the matched word forms (combinations) with frequencies, and for the selected
   form the texts (suttas/chapters: `fts` groups, section headings roll up) with hit counts, each expandable to its
   hits in context (`fts` with `group`). Search box: type switch text / titles / dictionary, font of the typed script.

@@ -83,8 +83,31 @@ type TitleHit struct {
 // Titles finds nodes whose title contains q (diacritic-insensitive unless q has diacritics), titles starting
 // with q first, then in tree order. filter limits the search to the nodes below these keys (collections
 // mula / atta / tika / anya, pitaka groups vp / atta-sp ..., books); empty = everything.
+// A query without titles is tried in other spellings (relax.go), then as one word (vasala sutta).
 func (e *Engine) Titles(ctx context.Context, q string, filter []string, limit int) ([]TitleHit, error) {
 	q = strings.TrimSpace(strings.ToLower(q))
+	hits, err := e.titlesWith(ctx, q, filter, limit, false)
+	if err != nil || len(hits) > 0 {
+		return hits, err
+	}
+	spellings := titleSpellings(q)
+	for _, s := range spellings {
+		if hits, err = e.titlesWith(ctx, s, filter, limit, false); err != nil || len(hits) > 0 {
+			return hits, err
+		}
+	}
+	for _, s := range append([]string{q}, spellings...) {
+		if strings.Contains(s, " ") {
+			if hits, err = e.titlesWith(ctx, strings.ReplaceAll(s, " ", ""), filter, limit, true); err != nil || len(hits) > 0 {
+				return hits, err
+			}
+		}
+	}
+	return hits, nil
+}
+
+// titlesWith: the titles with q in them (joined: compared without their spaces)
+func (e *Engine) titlesWith(ctx context.Context, q string, filter []string, limit int, joined bool) ([]TitleHit, error) {
 	if len([]rune(q)) < 2 {
 		return []TitleHit{}, nil
 	}
@@ -111,6 +134,9 @@ func (e *Engine) Titles(ctx context.Context, q string, filter []string, limit in
 		title, needle := n.fold, fq
 		if sensitive {
 			title, needle = strings.ToLower(n.Title), q
+		}
+		if joined {
+			title = strings.ReplaceAll(title, " ", "")
 		}
 		pos := strings.Index(title, needle)
 		if pos < 0 {

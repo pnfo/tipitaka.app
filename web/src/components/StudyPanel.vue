@@ -32,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useWindowSize } from '@vueuse/core'
 import IconX from '~icons/lucide/x'
 import IconHelp from '~icons/lucide/circle-question-mark'
@@ -43,6 +43,7 @@ import SettingView from './SettingView.vue'
 import { useUi } from '@/stores/ui'
 import { useSettings } from '@/stores/settings'
 import { useScript } from '@/composables/script'
+import { countAct } from '@/composables/stats'
 import { t } from '@/i18n'
 
 const ui = useUi(), settings = useSettings()
@@ -56,6 +57,11 @@ const glossCount = computed(() => new Set(ui.lookupGlosses.map(g => `${g.side}:$
 const tabs = computed(() => [{ id: 'dict' as const, label: t('Dictionary'), count: 0 }, { id: 'links' as const, label: t('Commentary'), count: glossCount.value },
   // the setting (place, people) of the reading position, a tapped word or the paragraph of the menu
   { id: 'info' as const, label: t('Setting'), count: 0 }])
+
+// usage counts: what is shown in the Commentary and Setting tabs
+watch(() => (ui.panelOpen && ui.panelTab === 'links' ? (ui.lookupGlosses.length ? ui.lookupGlosses : ui.linkTarget) : null),
+  shown => { if (shown) countAct(ui.lookupGlosses.length ? 'gloss' : 'commentary') }, { immediate: true })
+watch(() => ui.panelOpen && ui.panelTab === 'info', shown => { if (shown) countAct('setting') }, { immediate: true })
 
 // sheet height in % of the screen: the saved value, or the live value while dragging
 const dragging = ref<number | null>(null)

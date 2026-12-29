@@ -43,7 +43,11 @@ Cloudflare, with Bot Fight Mode on; without the proxy there is no country). The 
 counts the requests of crawlers; the web app sends beacons, only after the first tap, click or key (crawlers that
 run the app with a normal browser user agent never interact: on the first day ~50 "new visitors" every few minutes
 from Singapore): the visit (new / returning, first of the day / week / month, script, language), then when the page
-is hidden the pages opened, the searches (the last query of each), the app's requests and the words tapped.
+is hidden the pages opened, the searches (the last query of each) with their outcome (`result`: ok, relaxed = only
+something close, none; the queries that found nothing are listed), the texts opened, what was done with them (`act`:
+commentary read, bookmarks ...), the app's requests and the words tapped. Until the end of 2026 there were no outcomes,
+and a word typed in an Indic script could count as several searches (ปฏ paṭa, ปฏิ paṭi): dictionary searches were up to
+about 20% too many, so the numbers of searches drop with the release of `typedOn` (stats.ts).
 
 **Disk** (checked 2026-10-17): tipitaka.lk has 24 GB, 14 GB free; 1 GB RAM (+2 GB swap), 1 CPU. `~/www` is a symlink
 to `/var/www/html`. The droplet is shared with tipitaka.lk (2.7 GB, of which 1.8 GB are its releases), tipitaka_lk_new,

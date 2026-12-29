@@ -90,6 +90,9 @@ type DictResult struct {
 	Spelling      string          `json:"spelling,omitempty"`
 	See           string          `json:"see,omitempty"`
 	Abbrev        string          `json:"abbrev,omitempty"`
+	// DictSearch only: the word is an inflected form (its analysis is above); nothing found: words one letter away
+	Inflected bool     `json:"inflected,omitempty"`
+	Suggest   []string `json:"suggest,omitempty"`
 }
 
 // Dicts lists the dictionaries.

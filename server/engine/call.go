@@ -193,7 +193,7 @@ func (e *Engine) call(ctx context.Context, op string, p Params) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		fq := FtsQuery{Terms: strings.Fields(q), Exact: flag(p, "exact"), Phrase: flag(p, "phrase"), Order: flag(p, "order"), Filter: splitList(p, "filter"),
+		fq := FtsQuery{Terms: strings.Fields(cleanQuery(q)), Relax: flag(p, "relax"), Exact: flag(p, "exact"), Phrase: flag(p, "phrase"), Order: flag(p, "order"), Filter: splitList(p, "filter"),
 			SortFreq: flag(p, "sortFreq")}
 		if fq.Group, err = str(p, "group"); err != nil {
 			return nil, err
@@ -228,7 +228,7 @@ func (e *Engine) call(ctx context.Context, op string, p Params) (any, error) {
 		if op == "lookup" {
 			return e.Lookup(ctx, w, splitList(p, "dicts"), limit)
 		}
-		return e.Dictionary(ctx, w, splitList(p, "dicts"), limit)
+		return e.DictSearch(ctx, w, splitList(p, "dicts"), limit)
 	case "legacy":
 		file, err := str(p, "file")
 		if err != nil {

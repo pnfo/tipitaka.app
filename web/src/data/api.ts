@@ -155,7 +155,7 @@ export class Api {
   links = (key: string, from?: number, to?: number) => this.call<Link[]>('links', { key, from, to })
   glosses = (key: string, from?: number, to?: number) => this.call<Gloss[]>('glosses', { key, from, to })
   titles = (q: string, filter?: string[], limit?: number) => this.call<TitleHit[]>('titles', { q, filter: filter?.join(','), limit })
-  fts = (p: { q: string; exact?: boolean; phrase?: boolean; order?: boolean; distance?: number; filter?: string[]; combo?: number; group?: string; sortFreq?: boolean; page?: number; pageSize?: number }) =>
+  fts = (p: { q: string; exact?: boolean; phrase?: boolean; order?: boolean; distance?: number; filter?: string[]; combo?: number; group?: string; sortFreq?: boolean; page?: number; pageSize?: number; relax?: boolean }) =>
     this.call<FtsResult>('fts', { ...p, filter: p.filter?.join(',') })
   dicts = () => this.call<Dict[]>('dicts')
   dict = (w: string, dicts?: string[], limit?: number) => this.call<DictResult>('dict', { w, dicts: dicts?.join(','), limit })

@@ -96,5 +96,17 @@ test.describe('dictionary', () => {
   test('unknown words', async ({ page }) => {
     await page.goto('/latn/dict/xqzzv')
     await expect(page.getByTestId('dict-empty')).toBeVisible()
+    await page.getByTestId('dict-to-search').click()
+    await expect(page).toHaveURL(/\/latn\/search\/xqzzv/)
+  })
+
+  test('a typed inflected form has its analysis, a misspelled word suggestions', async ({ page }) => {
+    await page.goto('/latn/dict/dhammassa')
+    await expect(page.getByTestId('dict-view')).toContainText('dhamma')
+    await expect(page.getByTestId('dict-view')).toContainText('DPD')
+    await page.goto('/latn/dict/dhmma')
+    await page.getByTestId('suggestion').filter({ hasText: /^dhamma$/ }).click()
+    await expect(page.getByTestId('dict-word')).toHaveText('dhamma')
+    await expect(page.getByTestId('dict-entry').first()).toBeVisible()
   })
 })

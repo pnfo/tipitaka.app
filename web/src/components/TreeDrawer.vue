@@ -10,7 +10,7 @@
     </div>
     <div ref="scroller" class="min-h-0 flex-1 overflow-auto overscroll-contain px-1 py-2 text-base" data-testid="tree">
       <!-- titles are one line each: the rows are as wide as the longest one (at least the drawer), and the tree scrolls sideways -->
-      <div v-if="rootNode" class="w-max min-w-full">
+      <div v-if="rootNode" class="inline-block min-w-full align-top">
         <TreeNode v-for="n in tree.children.get(rootNode.key) ?? []" :key="n.key" :node="n" :depth="0" />
       </div>
       <div v-else class="p-3 text-muted">{{ t('Loading…') }}</div>

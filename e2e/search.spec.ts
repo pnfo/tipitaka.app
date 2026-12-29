@@ -144,6 +144,31 @@ test.describe('search', () => {
     await expect(page.getByTestId('fts-combos')).toContainText('ධම්මො')
   })
 
+  test('nothing as typed: something close, and how it was found', async ({ page, isMobile }) => {
+    await page.goto('/latn/search/sutaṃ evaṃ')
+    await expect(page.getByTestId('fts-relaxed')).toContainText('near each other')
+    if (isMobile && await page.getByTestId('fts-tab-texts').isVisible()) await page.getByTestId('fts-tab-texts').click()
+    await page.getByTestId('fts-groups').getByRole('button').first().click()
+    await expect(page.locator('mark').first()).toBeVisible()
+    await page.goto('/latn/search/bikkhave')
+    await expect(page.getByTestId('fts-empty')).toBeVisible()
+    await page.getByTestId('suggestion').filter({ hasText: /^bhikkhave$/ }).click()
+    await expect(page.getByTestId('fts-summary')).toBeVisible()
+    await expect(page.getByTestId('fts-relaxed')).toHaveCount(0)
+  })
+
+  test('a title search without titles shows the texts', async ({ page }) => {
+    await page.goto('/latn/titles/bhikkhave')
+    await expect(page.getByTestId('titles-in-texts')).toBeVisible()
+    await expect(page.getByTestId('fts-summary')).toBeVisible()
+    await page.getByTestId('opt-exact').click() // the options work here too
+    await expect(page).toHaveURL(/\/titles\/bhikkhave\?exact=1/)
+    await expect(page.getByTestId('fts-summary')).toBeVisible()
+    await page.goto('/latn/titles/brahmajālasūtra')
+    await expect(page.getByTestId('title-hits')).toContainText('Brahmajālasuttaṃ')
+    await expect(page.getByTestId('titles-in-texts')).toHaveCount(0)
+  })
+
   test('title search', async ({ page }) => {
     await page.goto('/latn/titles/sila')
     await expect(page.getByTestId('title-hits')).toContainText('Cūḷasīlaṃ')

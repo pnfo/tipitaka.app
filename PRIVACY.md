@@ -23,7 +23,7 @@ published by the Path Nirvana Foundation. Effective 22 October 2026.
   country of your IP address; no other service is asked.
 - The website counts its use anonymously, to see which parts are used and how to improve them: daily totals of
   visitors (new or returning), their countries, the pages opened, the features used, the scripts and languages
-  chosen, and the words searched for or looked up. Only these totals are kept, never your IP address, an id or
+  chosen, the texts opened, and the words searched for or looked up (and whether something was found). Only these totals are kept, never your IP address, an id or
   anything that tells one visitor from another.
 - The website sets no cookies of its own; settings and bookmarks are stored in your browser. Cloudflare may set a
   cookie that its protection against automated traffic needs.

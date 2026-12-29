@@ -4,8 +4,9 @@ package main
 //   - the web app sends beacons (web/src/composables/stats.ts), only once the visitor taps, clicks or types (crawlers
 //     that run the app, ~50 "new visitors" every few minutes on 2026-10-22, never do): whether the visitor is new and
 //     whether this is their first visit of the day / week / month (so the unique visitors of a week are a sum), their
-//     script and language; when the page is hidden the pages opened, the searches made (the last query of each), the
-//     app's requests to the server (the features used) and the words tapped in texts;
+//     script and language; when the page is hidden the pages opened, the searches made (the last query of each)
+//     and whether they found something, the texts opened and what was done with them (commentary read, bookmarks ...),
+//     the app's requests to the server and the words tapped in texts;
 //   - the server counts the requests of crawlers;
 //   - the country is the one Cloudflare names (CF-IPCountry: tipitaka.app is proxied by Cloudflare); no address is kept.
 // Counts are rows (day, metric, value, country, n) of a sqlite db (-metrics), saved every minute and on exit.
@@ -43,8 +44,9 @@ const maxKeys = 50000 // distinct counts kept between two saves (a flood of made
 type countKey struct{ day, metric, value, country string }
 
 type stats struct {
-	db       *sql.DB // nil: no counting
-	password string  // of /stats (STATS_PASSWORD; empty: no /stats)
+	db       *sql.DB                 // nil: no counting
+	title    func(key string) string // the title of a text ("": there is none)
+	password string                  // of /stats (STATS_PASSWORD; empty: no /stats)
 	mu       sync.Mutex
 	counts   map[countKey]int64
 }
@@ -174,7 +176,11 @@ var (
 	beaconPages = map[string]bool{"home": true, "read": true, "search": true, "titles": true, "dict": true, "bookmarks": true,
 		"settings": true, "about": true, "help": true, "convert": true, "names": true, "map": true, "notfound": true}
 	beaconSearches = map[string]bool{"search": true, "titles": true, "dict": true}
-	uiLangs        = map[string]bool{"en": true, "si": true, "my": true, "th": true, "kh": true, "hi": true, "ch": true}
+	// what a search found (web/src/composables/stats.ts Outcome) and what is done with a text (Act)
+	beaconOutcomes = map[string]bool{"ok": true, "relaxed": true, "none": true}
+	beaconActs     = map[string]bool{"gloss": true, "commentary": true, "alongside": true, "setting": true, "bookmark": true,
+		"link": true, "copy": true, "suggest": true}
+	uiLangs = map[string]bool{"en": true, "si": true, "my": true, "th": true, "kh": true, "hi": true, "ch": true}
 )
 
 type beacon struct {
@@ -183,7 +189,9 @@ type beacon struct {
 		Script, Lang          string
 	} `json:"visit"`
 	Pages map[string]int64 `json:"pages"`
-	Terms [][2]string      `json:"terms"` // [search kind, query]
+	Terms [][3]string      `json:"terms"` // [search kind, query, outcome] (no outcome from web apps before 2027)
+	Texts map[string]int64 `json:"texts"` // the texts opened, by key
+	Acts  map[string]int64 `json:"acts"`
 	Ops   map[string]int64 `json:"ops"`   // the app's requests to the server (engine ops)
 	Words []string         `json:"words"` // tapped in texts (op lookup)
 }
@@ -200,7 +208,7 @@ var beaconOps = func() map[string]bool {
 func (s *stats) handleBeacon(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 	var b beacon
-	body, _ := io.ReadAll(io.LimitReader(r.Body, 8<<10))
+	body, _ := io.ReadAll(io.LimitReader(r.Body, 32<<10))
 	if s.db == nil || isBot(r) || json.Unmarshal(body, &b) != nil {
 		return
 	}
@@ -235,6 +243,20 @@ func (s *stats) handleBeacon(w http.ResponseWriter, r *http.Request) {
 			s.add("api", op, c, min(n, 500))
 		}
 	}
+	for a, n := range b.Acts {
+		if beaconActs[a] {
+			s.add("act", a, c, min(n, 200))
+		}
+	}
+	texts := 0
+	for key, n := range b.Texts {
+		if texts++; texts > 100 {
+			break
+		}
+		if s.title != nil && s.title(key) != "" {
+			s.add("term:text", key, "", min(n, 50))
+		}
+	}
 	for i, w := range b.Words {
 		if i == 50 {
 			break
@@ -248,6 +270,12 @@ func (s *stats) handleBeacon(w http.ResponseWriter, r *http.Request) {
 		if q := normTerm(t[1]); beaconSearches[t[0]] && q != "" {
 			s.add("search", t[0], c, 1)
 			s.add("term:"+t[0], q, "", 1)
+			if beaconOutcomes[t[2]] {
+				s.add("result", t[0]+":"+t[2], c, 1)
+			}
+			if t[2] == "none" {
+				s.add("term:none:"+t[0], q, "", 1)
+			}
 		}
 	}
 }

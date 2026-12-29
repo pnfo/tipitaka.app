@@ -50,7 +50,8 @@ func TestStats(t *testing.T) {
 		t.Fatalf("country: %s", body)
 	}
 	visit := `{"visit":{"new":true,"day":true,"week":true,"month":true,"script":"sinh","lang":"si"},
-		"pages":{"read":3,"search":1,"nonsense":5},"terms":[["search","  Dhamma   Cakka "],["titles","metta"],["bogus","x"]],
+		"pages":{"read":3,"search":1,"nonsense":5},"terms":[["search","  Dhamma   Cakka "],["titles","metta","none"],["dict","sati","ok"],["dict","satiya","relaxed"],["bogus","x","none"],["dict","citta","what"]],
+		"texts":{"dn-1-1":2,"no-such-text":3},"acts":{"gloss":2,"hack":1},
 		"ops":{"text":2,"lookup":1,"meta":4,"drop_table":1},"words":["Dhammo"]}`
 	if res, _ := do("POST", "/api/beacon", browser, visit); res.StatusCode != 204 {
 		t.Fatal(res.StatusCode)
@@ -79,14 +80,15 @@ func TestStats(t *testing.T) {
 		"visit|new|LK": 1, "visit|returning|LK": 1, "users|day|LK": 2, "users|week|LK": 1, "users|month|LK": 1,
 		"script|sinh|": 1, "lang|si|": 1, "page|read|LK": 3, "page|search|LK": 1, "search|search|LK": 1, "search|titles|LK": 1,
 		"term:search|dhamma cakka|": 1, "term:titles|metta|": 1, "api|text|LK": 2, "api|lookup|LK": 1, "term:lookup|dhammo|": 1,
-		"crawler|api|": 2, "crawler|page|": 1, "crawler|sitemap|": 1,
+		"result|titles:none|LK": 1, "term:none:titles|metta|": 1, "result|dict:ok|LK": 1, "result|dict:relaxed|LK": 1, "search|dict|LK": 3,
+		"term:text|dn-1-1|": 2, "act|gloss|LK": 2, "crawler|api|": 2, "crawler|page|": 1, "crawler|sitemap|": 1,
 	} {
 		if counts[k] != want {
 			t.Errorf("%s: %d, want %d", k, counts[k], want)
 		}
 	}
 	for k := range counts {
-		if strings.Contains(k, "nonsense") || strings.Contains(k, "bogus") || strings.Contains(k, "meta") || strings.Contains(k, "drop_table") {
+		if strings.Contains(k, "nonsense") || strings.Contains(k, "bogus") || strings.Contains(k, "meta") || strings.Contains(k, "hack") || strings.Contains(k, "what") || strings.Contains(k, "no-such") || strings.Contains(k, "drop_table") {
 			t.Errorf("only the known pages and searches are counted: %s", k)
 		}
 	}
@@ -99,7 +101,7 @@ func TestStats(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	page := rec.Body.String()
-	for _, want := range []string{"unique visitors", "🇱🇰 LK", "dhamma cakka", "dhammo", "texts", "full text search"} {
+	for _, want := range []string{"unique visitors", "🇱🇰 LK", "dhamma cakka", "dhammo", "Brahmajālasuttaṃ · dn-1-1", "titles: nothing", "explanation of an underlined word", "texts", "full text search"} {
 		if rec.Code != 200 || !strings.Contains(page, want) {
 			t.Errorf("stats page: %d, no %q", rec.Code, want)
 		}

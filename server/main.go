@@ -151,6 +151,12 @@ func NewApp(cfg Config) (*App, error) {
 		return nil, err
 	}
 	a := &App{cfg: cfg, eng: eng, distDir: distDir(cfg.Root), indexHTML: cfg.IndexHTML, ssr: newSSRCache(4 << 20), guard: newGuard(), stats: newStats()}
+	a.stats.title = func(key string) string {
+		if n, err := eng.Info(key); err == nil {
+			return n.Title
+		}
+		return ""
+	}
 	a.etag = `W/"` + eng.Meta["content_hash"] + `"`
 	if a.indexHTML == "" {
 		if a.distDir == "" {

@@ -21,5 +21,5 @@ test('usage counts start with an interaction', async ({ page }) => {
     document.dispatchEvent(new Event('visibilitychange'))
   })
   await expect.poll(() => beacons.length).toBe(2)
-  expect(beacons[1]).toMatchObject({ pages: { read: 1 }, ops: { children: expect.any(Number), glosses: 1 } })
+  expect(beacons[1]).toMatchObject({ pages: { read: 1 }, texts: { 'dn-1-1': 1 }, ops: { children: expect.any(Number), glosses: 1 } })
 })

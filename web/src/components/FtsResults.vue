@@ -37,8 +37,16 @@
 
     <div v-if="error" class="card text-center text-muted" data-testid="fts-error">{{ error }}</div>
     <div v-else-if="loading && !res" class="space-y-2"><div v-for="i in 5" :key="i" class="h-12 animate-pulse rounded-xl bg-surface2" /></div>
-    <p v-else-if="res && !res.combos.length" class="py-6 text-center text-muted" data-testid="fts-empty">{{ t('No results') }}</p>
+    <div v-else-if="res && !res.combos.length" class="py-6" data-testid="fts-empty">
+      <p class="mb-3 text-center text-muted">{{ t('No results') }}</p>
+      <Suggestions class="justify-center" :words="res.suggest" to="search" />
+    </div>
     <template v-else-if="res">
+      <!-- nothing was found as typed: how these were found -->
+      <div v-if="res.relaxed?.length" class="card mb-3 space-y-2 text-sm" data-testid="fts-relaxed">
+        <p v-for="r in res.relaxed" :key="r">{{ RELAXED[r] }}</p>
+        <Suggestions :words="res.suggest" to="search" />
+      </div>
       <div class="mb-2 text-sm text-muted" data-testid="fts-summary">
         {{ t('{0} word forms', res.combos.length) }} · {{ t('{0} matches in {1} texts', res.total, res.groups.length) }}
         <span v-if="res.truncated" class="text-error"> · {{ t('the query is broad, results are limited') }}</span>
@@ -122,13 +130,21 @@ import { useCollectionFilter } from '@/composables/filters'
 import { tokenize, indexedText } from '@shared/tokenize'
 import { escapeHtml } from '@shared/markup'
 import { t } from '@/i18n'
+import Suggestions from './Suggestions.vue'
+import { countResult } from '@/composables/stats'
 
-const props = defineProps<{ q: string }>()
+/** kind: the search these results are for (titles: no title was found, Search.vue) */
+const props = withDefaults(defineProps<{ q: string; kind?: 'search' | 'titles' }>(), { kind: 'search' })
 const route = useRoute(), router = useRouter()
 const api = useApi()
 const { script, conv } = useScript()
 
 
+const RELAXED = computed(() => ({
+  first: t('Only the first {0} words were searched.', 8),
+  marks: t('Nothing was found with these diacritics. These match without them.'),
+  near: t('This phrase is not in the texts. These have its words near each other.'),
+}))
 const opt = (k: string) => route.query[k] === '1'
 const distance = computed(() => +(route.query.distance ?? 10) || 10)
 const { keys: filter } = useCollectionFilter()
@@ -164,7 +180,7 @@ const open = reactive<Record<string, { hits: FtsHit[]; page: number }>>({})
 const params = computed(() => {
   const many = terms.value.length > 1
   return { q: props.q, exact: opt('exact'), phrase: many && phrase.value, order: many && !phrase.value && opt('order'), distance: distance.value,
-    filter: filter.value, combo: combo.value, sortFreq: opt('sortFreq') }
+    filter: filter.value, combo: combo.value, sortFreq: opt('sortFreq'), relax: true }
 })
 
 let gen = 0
@@ -179,6 +195,7 @@ watch(params, async p => {
     const r = await api.fts({ ...p, pageSize: 0 })
     if (my !== gen) return
     res.value = r
+    countResult(props.kind, p.q, !r.combos.length ? 'none' : r.relaxed?.length || props.kind === 'titles' ? 'relaxed' : 'ok')
     if (r.groups.length === 1) toggle(r.groups[0])
   } catch (e) {
     if (my !== gen) return

@@ -42,6 +42,7 @@ import { useApi } from '@/data/api'
 import type { Gloss, NodeInfo } from '@/data/types'
 import { collectAnchors, glossIdsAt, mapY, type Anchors } from '@/composables/glosses'
 import { toRoman, useScript } from '@/composables/script'
+import { countAct } from '@/composables/stats'
 import { useSettings } from '@/stores/settings'
 import { useLibrary } from '@/stores/library'
 import { useTabs } from '@/stores/tabs'
@@ -250,6 +251,7 @@ function onHover(e: MouseEvent) {
 
 /** open the commentary / mūla of a paragraph next to the text (columns on wide screens or when chosen, a tab otherwise) */
 function openAlongside(key: string, para: number | undefined) {
+  countAct('alongside')
   if (view.value === 'single') settings.tabView = wide.value ? 'columns' : 'tabbed'
   const from = tabs.activeId
   const tab = tabs.open(key, { newTab: true, target: para })

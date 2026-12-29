@@ -59,8 +59,12 @@
         </div>
       </Floating>
 
-      <div v-if="!res.dpd.length && !res.entries.length && !res.breakups.length && !res.grammar?.length" class="py-4 text-center text-muted" data-testid="dict-empty">
-        {{ t('No results') }}
+      <div v-if="!res.dpd.length && !res.entries.length && !res.breakups.length && !res.grammar?.length && !res.deconstructor?.length" class="py-4 text-center text-muted" data-testid="dict-empty">
+        <p>{{ t('No results') }}</p>
+        <div v-if="mode === 'dict'" class="mt-3 space-y-3">
+          <Suggestions class="justify-center" :words="res.suggest" to="dict" />
+          <RouterLink :to="{ name: 'search', params: { script, q: word } }" class="inline-block text-link underline" data-testid="dict-to-search">{{ t('Search all texts for ') }}<span class="pali">{{ conv(word) }}</span></RouterLink>
+        </div>
       </div>
     </template>
   </div>
@@ -74,6 +78,8 @@ import IconBack from '~icons/lucide/arrow-left'
 import DpdHeadword from './DpdHeadword.vue'
 import DictFilter from './DictFilter.vue'
 import Floating from './Floating.vue'
+import Suggestions from './Suggestions.vue'
+import { countResult } from '@/composables/stats'
 import { ApiError, useApi } from '@/data/api'
 import type { Dict, DictEntry, DictResult } from '@/data/types'
 import { useScript } from '@/composables/script'
@@ -200,6 +206,8 @@ watch(() => [props.word, props.mode, settings.dicts.join(',')] as const, async (
     const r = props.mode === 'lookup' ? await api.lookup(w, settings.dicts, 20) : await api.dict(w, settings.dicts, 100)
     if (my === gen) {
       res.value = r
+      const found = r.dpd.length || r.entries.length || r.breakups.length || r.grammar?.length || r.deconstructor?.length
+      if (props.mode === 'dict') countResult('dict', w, !found ? 'none' : r.inflected ? 'relaxed' : 'ok')
       followed.focus = null
       if (focus.value) {
         await nextTick()

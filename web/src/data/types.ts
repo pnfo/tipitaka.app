@@ -55,7 +55,9 @@ export interface TitleHit extends TNode { parent: string; bookTitle: string }
 export interface Combo { id: number; words: string[]; freq: number; books: number }
 export interface FtsHit { combo: number; book: number; para: number; key: string; title: string; path: string; offs: number[]; text: string }
 export interface FtsGroup { key: string; title: string; path: string; coll: Coll; count: number; para: number }
-export interface FtsResult { combos: Combo[]; total: number; page: number; pageSize: number; hits: FtsHit[]; groups: FtsGroup[]; groupsTruncated?: boolean; truncated: boolean; tokens: number[] }
+export interface FtsResult { combos: Combo[]; total: number; page: number; pageSize: number; hits: FtsHit[]; groups: FtsGroup[]; groupsTruncated?: boolean; truncated: boolean; tokens: number[]
+  /** relax: how a query without results was widened (server/engine/relax.go), or queries one letter away */
+  relaxed?: ('first' | 'marks' | 'near')[]; suggest?: string[] }
 
 export interface Dict { code: string; lang: string; name: string; short: string; desc?: string; origin?: string; entries: number; optIn?: boolean; abbrevs?: Record<string, string> }
 export interface DictEntry { dict: string; word: string; hom?: number; meaning: string; dist: number }
@@ -70,6 +72,8 @@ export interface Breakup { word: string; type: string; origin: string; parts: [s
 export interface DictResult {
   word: string; entries: DictEntry[]; dpd: DpdHead[]; breakups: Breakup[]
   grammar?: [string, string, string][]; deconstructor?: string[]; spelling?: string; see?: string; abbrev?: string
+  /** dict: no headword, the analysis of an inflected form; nothing found: words one letter away */
+  inflected?: boolean; suggest?: string[]
 }
 
 export interface Meta { contentHash: string; dbVersion: string; upstream: string; builtAt: string; dpdVersion?: string; dpdCitation?: string; hasDict: boolean }

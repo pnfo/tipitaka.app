@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Tally, visitFlags, weekOf } from './stats'
+import { Tally, typedOn, visitFlags, weekOf } from './stats'
 
 const r = (name: string, path: string, q?: string) => ({ name, path, params: q === undefined ? {} : { q } as Record<string, string> })
 
@@ -24,9 +24,33 @@ describe('usage counts (stats.ts)', () => {
     t.route(r('read', '/latn/dn-1-2'), r('read', '/latn/dn-1-2')) // hash only
     t.route(r('search', '/latn/search/dha', 'dha'), r('read', '/latn/dn-1-2'))
     t.route(r('search', '/latn/search/dhamma', 'dhamma'), r('search', '/latn/search/dha'))
-    t.route(r('search', '/latn/search/dhammo', 'dhammo'), r('search', '/latn/search/dhamma')) // a new search
+    t.result('search', 'dha', 'none') // (an answer that came late)
+    t.result('search', 'dhamma', 'ok')
+    t.route(r('search', '/latn/search/dhammo', 'dhammo'), r('search', '/latn/search/dhamma'), Date.now() + 10_000) // a new search
     t.route(r('dict', '/latn/dict/sati', 'sati'), r('search', '/latn/search/dhammo'))
-    expect(t.take()).toEqual({ pages: { home: 1, read: 2, search: 1, dict: 1 }, terms: [['search', 'dhamma'], ['search', 'dhammo'], ['dict', 'sati']] })
+    expect(t.take()).toEqual({ pages: { home: 1, read: 2, search: 1, dict: 1 }, terms: [['search', 'dhamma', 'ok'], ['search', 'dhammo', ''], ['dict', 'sati', '']] })
+    expect(t.take()).toBeNull()
+  })
+  it('takes a word typed in an Indic script for one search', () => {
+    const t = new Tally()
+    let now = 1000, last = r('home', '/thai')
+    // วิเวก, ปฏิปทา as they are typed
+    for (const q of ['vi', 'vie', 'vive', 'viveka']) { const to = r('dict', `/thai/dict/${q}`, q); t.route(to, last, now += 600); last = to }
+    for (const q of ['paṭa', 'paṭi', 'paṭipa', 'paṭipada', 'paṭipadā']) { const to = r('dict', `/thai/dict/${q}`, q); t.route(to, last, now += 600); last = to }
+    t.result('dict', 'viveka', 'ok')
+    expect(t.take()?.terms).toEqual([['dict', 'viveka', 'ok'], ['dict', 'paṭipadā', '']])
+    expect(typedOn('paṭa', 'paṭi', 60_000)).toBe(false) // later: another word
+    expect(typedOn('sati', 'dukkha', 100)).toBe(false)
+  })
+  it('counts the texts opened and what is done with them', () => {
+    const t = new Tally()
+    const read = (key: string) => ({ name: 'read', path: `/latn/${key}`, params: { key } })
+    t.route(read('dn-1-1'))
+    t.route(read('dn-1-2'), read('dn-1-1'))
+    t.route(read('dn-1-1'), read('dn-1-2'))
+    t.act('gloss')
+    t.act('gloss')
+    expect(t.take()).toEqual({ pages: { read: 3 }, texts: { 'dn-1-1': 2, 'dn-1-2': 1 }, acts: { gloss: 2 } })
     expect(t.take()).toBeNull()
   })
   it('counts the requests to the server and the words tapped in texts', () => {

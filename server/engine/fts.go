@@ -31,6 +31,7 @@ type FtsQuery struct {
 	SortFreq bool     `json:"sortFreq"` // groups by number of hits instead of tree order
 	Page     int      `json:"page"`
 	PageSize int      `json:"pageSize"`
+	Relax    bool     `json:"relax"` // a query without results: wider readings of it, or suggestions (relax.go)
 }
 
 // FtsGroup is a text (sutta, chapter ...) with hits of the selected combos (v2: the file list of a match).
@@ -75,6 +76,10 @@ type FtsResult struct {
 	GroupsTruncated bool  `json:"groupsTruncated"`
 	Truncated       bool  `json:"truncated"` // limits were hit, results are incomplete
 	Tokens          []int `json:"tokens"`    // number of matching words per term
+	// Relax: how the query was widened to find something (first: only its first words, marks: without diacritics, near:
+	// the words near each other instead of the phrase), or queries one letter away
+	Relaxed []string `json:"relaxed,omitempty"`
+	Suggest []string `json:"suggest,omitempty"`
 }
 
 const (
@@ -259,7 +264,11 @@ type ftsMatch struct {
 
 // Fts runs a search.
 func (e *Engine) Fts(ctx context.Context, q FtsQuery) (*FtsResult, error) {
-	if len(q.Terms) == 0 || len(q.Terms) > 8 {
+	var relaxed []string
+	if q.Relax && len(q.Terms) > maxTerms && !fragments(q.Terms) { // a pasted sentence
+		q.Terms, relaxed = q.Terms[:maxTerms], []string{"first"}
+	}
+	if len(q.Terms) == 0 || len(q.Terms) > maxTerms {
 		return nil, &ParamError{"between 1 and 8 terms are needed"}
 	}
 	if q.Distance <= 0 {
@@ -268,18 +277,49 @@ func (e *Engine) Fts(ctx context.Context, q FtsQuery) (*FtsResult, error) {
 	if q.PageSize == 0 || q.PageSize > 200 { // -1: combos and groups only (api pageSize=0)
 		q.PageSize = 50
 	}
-	cacheKey := fmt.Sprintf("%q|%v|%v|%v|%d|%q", q.Terms, q.Exact, q.Phrase, q.Order, q.Distance, q.Filter)
-	var base *ftsBase
-	if v, ok := e.ftsCache.get(cacheKey); ok {
-		base = v.(*ftsBase)
-	} else {
-		var err error
-		if base, err = e.ftsCompute(ctx, q); err != nil {
+	base, err := e.ftsBaseOf(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var suggest []string
+	if q.Relax && len(base.combos) == 0 {
+		wider, steps, err := e.ftsRelax(ctx, q)
+		if err != nil {
 			return nil, err
 		}
-		e.ftsCache.put(cacheKey, base)
+		if wider != nil {
+			base, relaxed = wider, append(relaxed, steps...)
+		}
+		// (without diacritics it may be another word: bahidhā -> bahidhaññaṃ, meant bahiddhā)
+		if wider == nil || steps[0] == "marks" {
+			if suggest, err = e.ftsSuggest(ctx, q); err != nil {
+				return nil, err
+			}
+		}
 	}
-	return e.ftsPage(ctx, base, q)
+	res, err := e.ftsPage(ctx, base, q)
+	if err != nil {
+		return nil, err
+	}
+	res.Suggest = suggest
+	if len(base.combos) > 0 {
+		res.Relaxed = relaxed
+	}
+	return res, nil
+}
+
+// ftsBaseOf: the matches of a query, from the cache or computed
+func (e *Engine) ftsBaseOf(ctx context.Context, q FtsQuery) (*ftsBase, error) {
+	cacheKey := fmt.Sprintf("%q|%v|%v|%v|%d|%q", q.Terms, q.Exact, q.Phrase, q.Order, q.Distance, q.Filter)
+	if v, ok := e.ftsCache.get(cacheKey); ok {
+		return v.(*ftsBase), nil
+	}
+	base, err := e.ftsCompute(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	e.ftsCache.put(cacheKey, base)
+	return base, nil
 }
 
 type ftsBase struct {
@@ -382,6 +422,7 @@ func (e *Engine) ftsCompute(ctx context.Context, q FtsQuery) (*ftsBase, error) {
 	var matches [][]ftsMatch
 	comboBooks := []map[int]bool{}
 	work := 0
+	stopped := false // out of time, or the visitor left
 	total := 0
 	add := func(book int, offs, toks []int32) {
 		var kb strings.Builder
@@ -428,6 +469,12 @@ func (e *Engine) ftsCompute(ctx context.Context, q FtsQuery) (*ftsBase, error) {
 			i := sort.Search(len(l), func(k int) bool { return l[k].off >= lo })
 			for ; i < len(l) && l[i].off <= hi; i++ {
 				work++
+				if work&0xfff == 0 && ctx.Err() != nil {
+					stopped = true
+				}
+				if stopped {
+					return
+				}
 				o := l[i].off
 				dup := false
 				for p := 0; p < t; p++ {
@@ -460,6 +507,9 @@ func (e *Engine) ftsCompute(ctx context.Context, q FtsQuery) (*ftsBase, error) {
 			}
 		}
 		rec(0, 0, 1<<31-1)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err // cut short: not an answer to keep in the cache
 	}
 	if work > maxWork || total >= maxOccurrences {
 		base.truncated = true

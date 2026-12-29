@@ -85,6 +85,9 @@ var statLabels = map[string]string{
 	"api:lookup": "word tapped in a text", "api:dict": "dictionary search", "api:dicts": "dictionary list",
 	"api:legacy": "old links", "api:names": "names index", "api:entity": "name page", "api:settings": "setting of a sutta",
 	"api:mentions": "mentions of a name", "api:paranames": "names in a paragraph",
+	"act:gloss": "explanation of an underlined word", "act:commentary": "commentary of a paragraph",
+	"act:alongside": "text opened alongside", "act:setting": "setting of a sutta", "act:bookmark": "bookmark added",
+	"act:link": "link copied", "act:copy": "paragraph copied", "act:suggest": "suggested search taken",
 	"search:search": "full text", "search:titles": "titles", "search:dict": "dictionary",
 }
 
@@ -218,7 +221,8 @@ func (s *stats) handlePage(w http.ResponseWriter, r *http.Request) {
 	for _, t := range []struct{ title, prefix, note string }{
 		{"Pages opened", "page:", "views of the app's pages (texts: every text opened)"},
 		{"Searches", "search:", "searches made (the last query of each)"},
-		{"Features (server requests)", "api:", "what the visitors' app asked the server for (repeats come from its cache)"},
+		{"Done with the texts", "act:", "commentary read, bookmarks ... (since the end of 2026)"},
+		{"Features (server requests)", "api:", "what the visitors' app asked the server for (repeats come from its cache); node info, contents tree, commentary links and glosses are also asked for by every text opened"},
 		{"Scripts", "script:", "the script of each visitor of a day, summed"},
 		{"Interface languages", "lang:", "the language of each visitor of a day, summed"},
 	} {
@@ -232,6 +236,9 @@ func (s *stats) handlePage(w http.ResponseWriter, r *http.Request) {
 		}
 		sortRows(tb.Rows)
 		pg.Tables = append(pg.Tables, tb)
+		if t.prefix == "search:" {
+			pg.Tables = append(pg.Tables, resultTable(row, func(p, k string) int64 { return data["result:"+k][p] }))
+		}
 	}
 
 	// the top terms of the chosen period
@@ -241,7 +248,9 @@ func (s *stats) handlePage(w http.ResponseWriter, r *http.Request) {
 		end = periodStart(by, cols[i+1])
 	}
 	for _, t := range []struct{ title, metric string }{{"Full text searches", "term:search"}, {"Title searches", "term:titles"},
-		{"Dictionary searches", "term:dict"}, {"Words tapped in texts", "term:lookup"}} {
+		{"Dictionary searches", "term:dict"}, {"Words tapped in texts", "term:lookup"},
+		{"Texts opened", "term:text"}, {"Full text: nothing found", "term:none:search"}, {"Titles: nothing found", "term:none:titles"},
+		{"Dictionary: nothing found", "term:none:dict"}} {
 		st := statTerms{Title: t.title}
 		trows, err := s.db.Query(`SELECT value, SUM(n) AS c FROM counts WHERE metric = ? AND day >= ? AND (? = '' OR day < ?)
 			GROUP BY value ORDER BY c DESC, value LIMIT 40`, t.metric, start, end, end)
@@ -252,6 +261,11 @@ func (s *stats) handlePage(w http.ResponseWriter, r *http.Request) {
 					N int64
 				}
 				if trows.Scan(&e.Q, &e.N) == nil {
+					if t.metric == "term:text" && s.title != nil {
+						if title := s.title(e.Q); title != "" {
+							e.Q = title + " · " + e.Q
+						}
+					}
 					st.Top = append(st.Top, e)
 				}
 			}
@@ -264,6 +278,24 @@ func (s *stats) handlePage(w http.ResponseWriter, r *http.Request) {
 	if err := statTemplate.Execute(w, pg); err != nil {
 		fmt.Fprint(w, err)
 	}
+}
+
+// resultTable: of the searches whose outcome is known, how many found nothing or only something close
+func resultTable(row func(string, func(p string) int64) statRow, n func(p, k string) int64) statTable {
+	tb := statTable{Title: "Searches that found nothing (%)", Note: "of the searches with a known outcome (since the end of 2026); something close: " +
+		"without the diacritics, the words of a phrase apart, the texts for a title, the headword of an inflected form"}
+	for _, kind := range []string{"search", "titles", "dict"} {
+		for _, o := range []struct{ key, label string }{{"none", "nothing"}, {"relaxed", "something close"}} {
+			tb.Rows = append(tb.Rows, row(statLabels["search:"+kind]+": "+o.label, func(p string) int64 {
+				total := n(p, kind+":ok") + n(p, kind+":relaxed") + n(p, kind+":none")
+				if total == 0 {
+					return 0
+				}
+				return (100*n(p, kind+":"+o.key) + total/2) / total
+			}))
+		}
+	}
+	return tb
 }
 
 func contains(xs []string, x string) bool {

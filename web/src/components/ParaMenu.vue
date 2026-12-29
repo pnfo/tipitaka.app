@@ -35,6 +35,7 @@ import { useScript } from '@/composables/script'
 import { COLL_NAME } from '@/composables/filters'
 import { useLibrary } from '@/stores/library'
 import { useUi } from '@/stores/ui'
+import { countAct } from '@/composables/stats'
 import { t } from '@/i18n'
 
 const props = defineProps<{ para: Para | null; anchor: HTMLElement | null; links: Link[] }>()
@@ -88,10 +89,12 @@ async function copy(text: string, done: string) {
   } catch { ui.showToast(text.slice(0, 120)) }
 }
 function copyLink() {
+  countAct('link')
   const p = props.para!
   copy(`https://tipitaka.app/${script.value}/${p.k}#p${p.i}`, t('Link copied'))
 }
 function copyText() {
+  countAct('copy')
   const p = props.para!
   copy(conv(`${p.n ? p.n + '. ' : ''}${plainText(p.t)}`), t('Paragraph copied'))
 }
@@ -107,6 +110,7 @@ async function toggleBookmark() {
   const p = props.para!
   const n = await api.node(p.k)
   library.toggleBookmark({ key: p.k, para: p.i, title: n.title, path: n.bookTitle ?? '' })
+  if (library.isBookmarked(p.k, p.i)) countAct('bookmark')
   ui.showToast(library.isBookmarked(p.k, p.i) ? t('Bookmark added') : t('Bookmark removed'))
 }
 </script>
