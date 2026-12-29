@@ -58,6 +58,7 @@ func (a *App) newMCP() http.Handler {
 		"Find passages of the Pāli Tipiṭaka and its commentaries by their words, and suttas or books by their title or reference (\"MN 10\"). "+
 			"The query must be in Pāli, not English. A word also finds its other endings (dhamma: dhammo, dhammaṃ ...); * stands for any letters (*vipassanā). "+
 			"Several words are searched as a phrase, and when that finds nothing, near each other. "+
+			"The answer also says what lies outside the search (other collections, forms left out by exact, the words of a rare phrase): use it to widen or correct the query. "+
 			"Returns matching titles first, then the texts with the most hits, each with a snippet around one hit; use fetch to read them.", a.mcpSearch)
 	addTool(a, s, "fetch", "Read a text",
 		"Read a sutta, chapter or passage in Pāli (about 10,000 characters at a time) by its id, tipitaka.app url or reference (\"MN 10\", \"Dhp 183\"). "+
@@ -210,7 +211,7 @@ func pathOf(n *engine.NodeInfo) string {
 	return strings.Join(t, " › ")
 }
 
-const approxNote = "Numbers of suttas and verses differ by a few between editions: this is the one counted in this edition (CST). Check that it is the text you mean, else look at its neighbours with contents."
+const approxNote = "Numbers of suttas and verses differ by a few between editions: this is the one counted in this edition (CST). Check that it is the text you mean, else one of its neighbours."
 
 // ---------------- text ----------------
 
@@ -262,7 +263,7 @@ func isHeading(rend string) bool {
 type searchIn struct {
 	Query string   `json:"query" jsonschema:"Pāli words in any script, a title (satipaṭṭhāna) or a reference (MN 10)"`
 	In    []string `json:"in,omitempty" jsonschema:"only in these collections or books, by id: mula, atta, tika, anya, or for example mn, atta-dn, kn-dhp"`
-	Exact bool     `json:"exact,omitempty" jsonschema:"only the words exactly as written, without their other endings"`
+	Exact bool     `json:"exact,omitempty" jsonschema:"only the words exactly as written, without their other endings; rarely needed, and it misses words joined to ti (anattāti)"`
 	Page  int      `json:"page,omitempty" jsonschema:"page of the results, from 0"`
 	Limit int      `json:"limit,omitempty" jsonschema:"texts on a page, 10 if not given, at most 25"`
 }
@@ -271,7 +272,7 @@ type searchResult struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	URL   string `json:"url"`
-	Kind  string `json:"kind" jsonschema:"title: its title matches; text: its words match; reference: the query names it"`
+	Kind  string `json:"kind" jsonschema:"title: its title matches; text: its words match; reference: the query names it; neighbour: the text before or after that one"`
 	Path  string `json:"path,omitempty" jsonschema:"where it is: the book and chapter"`
 	Coll  string `json:"collection,omitempty" jsonschema:"mula, atta, tika or anya"`
 	Hits  int    `json:"hits,omitempty" jsonschema:"number of matches in this text"`
@@ -283,11 +284,19 @@ type wordForm struct {
 	N    int    `json:"count"`
 }
 
+type otherForms struct {
+	Total int        `json:"totalMatches" jsonschema:"matches of the same query without exact"`
+	Forms []wordForm `json:"wordForms" jsonschema:"forms that are not in the results, the most frequent first (anattāti: anattā with the quotation mark ti)"`
+}
+
 type searchOut struct {
 	Results []searchResult `json:"results"`
 	Total   int            `json:"totalMatches" jsonschema:"matches of the words in all the texts searched"`
 	Texts   int            `json:"totalTexts" jsonschema:"number of texts with matches"`
 	Forms   []wordForm     `json:"wordForms,omitempty" jsonschema:"the word forms found, the most frequent first"`
+	Colls   map[string]int `json:"matchesByCollection,omitempty" jsonschema:"matches in each collection, also in those that were not searched (in)"`
+	Others  *otherForms    `json:"notExact,omitempty" jsonschema:"of an exact search: what it left out"`
+	Words   []wordForm     `json:"wordCounts,omitempty" jsonschema:"when a phrase is rare or not found: matches of each of its words alone (with their endings); 0 is a word to correct"`
 	Next    int            `json:"nextPage,omitempty"`
 	Suggest []string       `json:"suggestions,omitempty" jsonschema:"similar queries that do find something"`
 	Note    string         `json:"note,omitempty"`
@@ -327,6 +336,12 @@ func (a *App) mcpSearch(ctx context.Context, in searchIn) (out searchOut, err er
 			Kind: "reference", Path: pathOf(n), Coll: n.Coll})
 		if ref.Approx {
 			out.Note = approxNote
+			for _, x := range []*engine.NodeInfo{a.neighbour(n, false), a.neighbour(n, true)} {
+				if x != nil {
+					k := x.Key
+					out.Results = append(out.Results, searchResult{ID: k, Title: x.Title, URL: a.placeURL(k, -1), Kind: "neighbour", Path: pathOf(x), Coll: x.Coll})
+				}
+			}
 		}
 		return out, nil
 	}
@@ -396,9 +411,114 @@ func (a *App) mcpSearch(ctx context.Context, in searchIn) (out searchOut, err er
 	if len(r.Combos) == 0 {
 		notes = append(notes, "No text has these words. The texts are in Pāli: translate the query to Pāli words, use fewer words, or look a word up with dictionary.")
 	}
+	if page == 0 {
+		notes = append(notes, a.searchHints(ctx, q, in, r, &out)...)
+	}
 	out.Note = strings.Join(notes, " ")
 	a.stats.add("result", "mcp:"+outcomeOf(r), "", 1)
 	return out, nil
+}
+
+// neighbour: the text before or after this one, not the heading of a chapter
+func (a *App) neighbour(n *engine.NodeInfo, next bool) *engine.NodeInfo {
+	for i := 0; i < 6; i++ {
+		k := n.Prev
+		if next {
+			k = n.Next
+		}
+		x, err := a.eng.Info(k)
+		if k == "" || err != nil {
+			return nil
+		}
+		inside := slices.ContainsFunc(n.Path, func(p engine.Node) bool { return p.Key == x.Key })
+		for x.Children > 0 && !next && !inside { // the chapter before: its last text
+			c, err := a.eng.Children(x.Key)
+			if err != nil || len(c) == 0 {
+				return nil
+			}
+			if x, err = a.eng.Info(c[len(c)-1].Key); err != nil {
+				return nil
+			}
+		}
+		if x.Children == 0 {
+			return x
+		}
+		n = x
+	}
+	return nil
+}
+
+const (
+	hintTime = 3 * time.Second // for the searches of the hints, all together
+	hintRare = 5               // a phrase with fewer matches gets the counts of its words
+)
+
+// searchHints: what lies next to this search, for the agent to judge whether it asked the right question: the matches
+// in the other collections, the forms an exact search left out, the words of a phrase that is rare. Extra searches,
+// each only where it can say something; one that fails or takes too long is left out.
+func (a *App) searchHints(ctx context.Context, q string, in searchIn, r *engine.FtsResult, out *searchOut) (notes []string) {
+	ctx, cancel := context.WithTimeout(ctx, hintTime)
+	defer cancel()
+	words := strings.Fields(q)
+	find := func(q string, exact bool, filter []string) *engine.FtsResult {
+		v, err := a.eng.Call(ctx, "fts", engine.MapParams{"q": q, "exact": exact, "phrase": strings.Contains(q, " "), "pageSize": "0",
+			"filter": strings.Join(filter, ",")})
+		if err != nil {
+			return nil
+		}
+		return v.(*engine.FtsResult)
+	}
+	total := func(r *engine.FtsResult) (n int) {
+		for _, c := range r.Combos {
+			n += c.Freq
+		}
+		return n
+	}
+
+	if len(r.Relaxed) == 0 { // (else the counts would be of another query than the results)
+		if all := find(q, in.Exact, nil); all != nil && len(all.Combos) > 0 {
+			out.Colls = all.Colls
+			if len(in.In) > 0 && total(all) > out.Total {
+				notes = append(notes, fmt.Sprintf("Searched only in %s: there are %d matches in all the collections.", strings.Join(in.In, ", "), total(all)))
+			}
+			if all.Truncated {
+				notes = append(notes, "matchesByCollection is incomplete (very many matches).")
+			}
+		}
+	}
+	if in.Exact {
+		if wide := find(q, false, in.In); wide != nil && total(wide) > out.Total {
+			have := map[string]bool{}
+			for _, c := range r.Combos {
+				have[strings.Join(c.Words, " ")] = true
+			}
+			o := &otherForms{Total: total(wide), Forms: []wordForm{}}
+			for _, c := range wide.Combos {
+				if w := strings.Join(c.Words, " "); !have[w] && len(o.Forms) < 10 {
+					o.Forms = append(o.Forms, wordForm{w, c.Freq})
+				}
+			}
+			out.Others = o
+			notes = append(notes, fmt.Sprintf("Exact search: without exact there are %d matches, not %d. Words often stand joined to the next one or to the quotation mark ti (anattā: anattāti): see notExact before counting or saying that something is rare.", o.Total, out.Total))
+		}
+	}
+	if len(words) > 1 && len(words) <= 8 && (out.Total < hintRare || len(r.Relaxed) > 0) {
+		missing := []string{}
+		for _, w := range words {
+			one := find(w, false, in.In)
+			if one == nil {
+				continue
+			}
+			out.Words = append(out.Words, wordForm{w, total(one)})
+			if len(one.Combos) == 0 {
+				missing = append(missing, w)
+			}
+		}
+		if len(missing) > 0 {
+			notes = append(notes, "Not found even alone: "+strings.Join(missing, ", ")+". Check the spelling with dictionary.")
+		}
+	}
+	return notes
 }
 
 func outcomeOf(r *engine.FtsResult) string {

@@ -241,6 +241,7 @@
  "Where was this taught?": "此经在何处所说？",
  "Where {0} appears": "{0} 出现的地方",
  "With": "与会者",
+ "Without \"Exact word\": {0} matches": "不使用“仅限此词”：{0} 处匹配",
  "Without diacritics a word matches with or without them: dhamma also finds dhammā.": "不带变音符号时，词语可匹配有或无变音符号的形式：dhamma 也能找到 dhammā。",
  "Word forms": "词形",
  "approximate location": "大致位置",

@@ -162,3 +162,24 @@ func TestTitleSpellings(t *testing.T) {
 		t.Errorf("no title: %v %v", hits, err)
 	}
 }
+
+// an exact search tells how much more there is without exact
+func TestFtsInexact(t *testing.T) {
+	e := fixture(t)
+	call := func(p MapParams) *FtsResult {
+		t.Helper()
+		p["pageSize"], p["relax"] = "0", "1"
+		v, err := e.Call(ctx, "fts", p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.(*FtsResult)
+	}
+	wide, exact := call(MapParams{"q": "bhikkhu"}), call(MapParams{"q": "bhikkhu", "exact": "1"})
+	if wide.Inexact != 0 || exact.Inexact != freqOf(wide.Combos) || exact.Inexact <= freqOf(exact.Combos) {
+		t.Errorf("wide %d exact %d of %d", wide.Inexact, exact.Inexact, freqOf(wide.Combos))
+	}
+	if r := call(MapParams{"q": "xqzzv", "exact": "1"}); r.Inexact != 0 {
+		t.Errorf("nothing: %d", r.Inexact)
+	}
+}

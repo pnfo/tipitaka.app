@@ -74,14 +74,18 @@ type FtsResult struct {
 	Hits     []FtsHit   `json:"hits"`
 	Groups   []FtsGroup `json:"groups"`
 	// more than maxGroups texts matched: only the first ones are listed
-	GroupsTruncated bool  `json:"groupsTruncated"`
-	GroupsTotal     int   `json:"groupsTotal"`
-	Truncated       bool  `json:"truncated"` // limits were hit, results are incomplete
-	Tokens          []int `json:"tokens"`    // number of matching words per term
+	GroupsTruncated bool `json:"groupsTruncated"`
+	GroupsTotal     int  `json:"groupsTotal"`
+	// occurrences by collection, of all the groups (for /mcp)
+	Colls     map[string]int `json:"-"`
+	Truncated bool           `json:"truncated"` // limits were hit, results are incomplete
+	Tokens    []int          `json:"tokens"`    // number of matching words per term
 	// Relax: how the query was widened to find something (first: only its first words, marks: without diacritics, near:
 	// the words near each other instead of the phrase), or queries one letter away
 	Relaxed []string `json:"relaxed,omitempty"`
 	Suggest []string `json:"suggest,omitempty"`
+	// Relax: of an exact search, the occurrences without exact when there are more (anattā 1, with anattāti 50)
+	Inexact int `json:"inexact,omitempty"`
 }
 
 const (
@@ -305,10 +309,29 @@ func (e *Engine) Fts(ctx context.Context, q FtsQuery) (*FtsResult, error) {
 		return nil, err
 	}
 	res.Suggest = suggest
+	if q.Relax && q.Exact {
+		wide := q
+		wide.Exact = false
+		// (a hint: when it is too broad to compute, the exact results stand without it)
+		if b, err := e.ftsBaseOf(ctx, wide); err == nil {
+			if n := freqOf(b.combos); n > freqOf(base.combos) {
+				res.Inexact = n
+			}
+		} else if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
 	if len(base.combos) > 0 {
 		res.Relaxed = relaxed
 	}
 	return res, nil
+}
+
+func freqOf(combos []Combo) (n int) {
+	for _, c := range combos {
+		n += c.Freq
+	}
+	return n
 }
 
 // ftsBaseOf: the matches of a query, from the cache or computed
@@ -747,7 +770,9 @@ func (e *Engine) ftsPage(ctx context.Context, base *ftsBase, q FtsQuery) (*FtsRe
 			order = append(order, g)
 		}
 	}
+	res.Colls = map[string]int{}
 	for _, g := range order {
+		res.Colls[counts[g].Coll] += counts[g].Count
 		res.Groups = append(res.Groups, *counts[g])
 	}
 	if q.SortFreq {

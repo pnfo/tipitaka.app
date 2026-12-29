@@ -40,6 +40,7 @@
     <div v-else-if="res && !res.combos.length" class="py-6" data-testid="fts-empty">
       <p class="mb-3 text-center text-muted">{{ t('No results') }}</p>
       <Suggestions class="justify-center" :words="res.suggest" to="search" />
+      <p v-if="res.inexact" class="mt-3 text-center text-sm"><button class="text-link underline" data-testid="fts-inexact" @click="setOpt('exact', false)">{{ t('Without "Exact word": {0} matches', res.inexact) }}</button></p>
     </div>
     <!-- (dimmed while the next search runs) -->
     <div v-else-if="res" class="transition-opacity" :class="{ 'opacity-50': loading }" :aria-busy="loading">
@@ -52,6 +53,8 @@
         <!-- (one word: the most frequent forms are listed, their numbers are complete) -->
         {{ t('{0} word forms', res.truncated && terms.length === 1 ? `${res.combos.length}+` : res.combos.length) }} · {{ t('{0} matches in {1} texts', res.total, groupsTotal) }}
         <span v-if="res.truncated && terms.length > 1"> · {{ t('the query is broad, results are limited') }}</span>
+        <!-- (a word joined to ti, the quotation mark, is another word: anattāti) -->
+        <template v-if="res.inexact"> · <button class="text-link underline" data-testid="fts-inexact" @click="setOpt('exact', false)">{{ t('Without "Exact word": {0} matches', res.inexact) }}</button></template>
       </div>
       <!-- narrow screens: the word forms and the texts are two tabs; choosing a form shows its texts -->
       <div v-if="tabs" class="mb-3 flex rounded-full border border-line p-0.5" role="tablist" data-testid="fts-tabs">

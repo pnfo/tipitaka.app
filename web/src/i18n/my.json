@@ -241,6 +241,7 @@
  "Where was this taught?": "ဤတရားကို မည်သည့်နေရာတွင် ဟောကြားသနည်း?",
  "Where {0} appears": "{0} တွေ့ရသည့်နေရာများ",
  "With": "အတူ",
+ "Without \"Exact word\": {0} matches": "\"ဒီစကားလုံးအတိုင်း\" မပါဘဲ: {0} ကြိမ် တွေ့သည်",
  "Without diacritics a word matches with or without them: dhamma also finds dhammā.": "အသံထွက်သင်္ကေတ မပါဘဲ ရိုက်လျှင် ၎င်းတို့ ပါသည်ဖြစ်စေ မပါသည်ဖြစ်စေ ကိုက်ညီသည်- dhamma သည် dhammā ကိုလည်း ရှာသည်။",
  "Word forms": "စကားလုံးပုံစံ",
  "approximate location": "ခန့်မှန်းတည်နေရာ",

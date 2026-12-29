@@ -297,3 +297,37 @@ func TestJSONStrings(t *testing.T) {
 		}
 	}
 }
+
+// what lies next to a search, for the agent to correct it
+func TestMCPSearchHints(t *testing.T) {
+	s, _ := mcpClient(t)
+	wide := callTool[searchOut](t, s, "search", map[string]any{"query": "bhikkhu"})
+	sum := 0
+	for _, n := range wide.Colls {
+		sum += n
+	}
+	if sum != wide.Total || len(wide.Colls) < 2 || wide.Others != nil || wide.Words != nil {
+		t.Errorf("by collection %v, total %d, %+v %v", wide.Colls, wide.Total, wide.Others, wide.Words)
+	}
+	exact := callTool[searchOut](t, s, "search", map[string]any{"query": "bhikkhu", "exact": true})
+	if exact.Others == nil || exact.Others.Total != wide.Total || len(exact.Others.Forms) == 0 || !strings.Contains(exact.Note, "without exact") {
+		t.Fatalf("exact: %+v", exact.Others)
+	}
+	for _, f := range exact.Others.Forms {
+		if f.Form == "bhikkhu" || f.N == 0 {
+			t.Errorf("form %+v", f)
+		}
+	}
+	in := callTool[searchOut](t, s, "search", map[string]any{"query": "bhikkhu", "in": []string{"mula"}})
+	if in.Colls["mula"] != in.Total || in.Colls["atta"] != wide.Colls["atta"] || !strings.Contains(in.Note, "Searched only in mula") {
+		t.Errorf("in: %v %d %s", in.Colls, in.Total, in.Note)
+	}
+	none := callTool[searchOut](t, s, "search", map[string]any{"query": "bhikkhu xqzzv"})
+	if len(none.Words) != 2 || none.Words[0].N != wide.Total || none.Words[1].N != 0 || !strings.Contains(none.Note, "even alone: xqzzv") {
+		t.Errorf("words: %+v %s", none.Words, none.Note)
+	}
+	// the hints are of the query: not on its next pages
+	if p1 := callTool[searchOut](t, s, "search", map[string]any{"query": "bhikkhu", "page": 1}); p1.Colls != nil {
+		t.Errorf("page 1: %v", p1.Colls)
+	}
+}

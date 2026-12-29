@@ -57,7 +57,9 @@ export interface FtsHit { combo: number; book: number; para: number; key: string
 export interface FtsGroup { key: string; title: string; path: string; coll: Coll; count: number; para: number }
 export interface FtsResult { combos: Combo[]; total: number; page: number; pageSize: number; hits: FtsHit[]; groups: FtsGroup[]; groupsTruncated?: boolean; /** all the texts with hits (groups: at most as many as asked for) */ groupsTotal?: number; truncated: boolean; tokens: number[]
   /** relax: how a query without results was widened (server/engine/relax.go), or queries one letter away */
-  relaxed?: ('first' | 'marks' | 'near')[]; suggest?: string[] }
+  relaxed?: ('first' | 'marks' | 'near')[]; suggest?: string[]
+  /** relax: of an exact search, the matches without exact when there are more */
+  inexact?: number }
 
 export interface Dict { code: string; lang: string; name: string; short: string; desc?: string; origin?: string; entries: number; optIn?: boolean; abbrevs?: Record<string, string> }
 export interface DictEntry { dict: string; word: string; hom?: number; meaning: string; dist: number }

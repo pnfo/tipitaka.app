@@ -18,6 +18,10 @@ and calls the same engine operations.
   edition counts inside its volumes and a few numbers of SN, AN, Snp, Thag and Thig differ from other editions, so those answers
   carry a note.
 - The descriptions and `mcpInstructions` are what an agent reads to choose a tool: they are part of the behaviour.
+- `search` tells the agent what lies next to its query instead of guessing what it meant (`searchHints`): matches by
+  collection (also those not searched), the forms an exact search left out (anattā: 49 x anattāti), the count of every word
+  of a rare phrase, the suttas before and after a reference whose number differs between editions. A new corner case belongs
+  here, as a fact the agent can use, not as a special rule. The extra searches have 3 s together.
 - Limits: 2 tools at once (`guard.mcp`, apart from the slots of the visitors), 15 s per call, 64 KB per request.
 - Counted on /stats under "AI agents": the tool and whether a search found something, never the query.
 - A browser that opens /mcp is sent to the help section `#agents`.

@@ -28,6 +28,12 @@ test.describe('search', () => {
     await expect(group.getByTestId('group-hits').locator('mark').first()).toHaveText(/bhikkhave/i)
     await page.getByTestId('opt-exact').click()
     await expect(page).toHaveURL(/exact=1/)
+    // how much an exact search leaves out, one tap away
+    await page.getByTestId('fts-inexact').click()
+    await expect(page).not.toHaveURL(/exact=1/)
+    await expect(page.getByTestId('fts-inexact')).toHaveCount(0)
+    await page.getByTestId('opt-exact').click()
+    await expect(page).toHaveURL(/exact=1/)
     await group.getByTestId('group-expand').click()
     await page.getByTestId('fts-group').first().getByTestId('group-hits').locator('a').first().click()
     await expect(page).toHaveURL(/#p\d+/)
